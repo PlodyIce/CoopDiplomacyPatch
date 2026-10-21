@@ -1,0 +1,79 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using CoopDiplomacyPatch.Messages;
+using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Settlements;
+using TaleWorlds.Core;
+using TaleWorlds.Library;
+using TaleWorlds.Localization;
+
+namespace CoopDiplomacyPatch.Bridge
+{
+    /// <summary>
+    /// What a player of either kingdom learns when war exhaustion ended its war. In single player
+    /// Diplomacy says so in a dialog before it makes the peace; in Coop the server has made the
+    /// peace already, so the dialog only informs.
+    /// </summary>
+    internal static class PeaceNotice
+    {
+        /// <summary>Shows the peace to a player of one of the two kingdoms; returns whether it did.</summary>
+        public static bool ShowIfConcerned(WarExhaustionPeace peace)
+        {
+            var player = Clan.PlayerClan?.Kingdom;
+            var making = Find(peace.KingdomMakingPeace);
+            var other = Find(peace.OtherKingdom);
+            if (player == null || making == null || other == null || (player != making && player != other))
+                return false;
+
+            var lines = new List<string>
+            {
+                Text(peace.IsTie
+                        ? "{=cdp_peace_tie}{KINGDOM} and {OTHER} are both exhausted by the war and have made peace."
+                        : "{=cdp_peace_exhausted}{KINGDOM} is exhausted by the war and has had to make peace with {OTHER}.",
+                    ("KINGDOM", making.Name), ("OTHER", other.Name)),
+            };
+            if (peace.Gold > 0 || peace.Influence > 0)
+                lines.Add(Text("{=cdp_peace_cost}Making peace cost {KINGDOM} {GOLD} gold and {INFLUENCE} influence.",
+                    ("KINGDOM", making.Name), ("GOLD", peace.Gold), ("INFLUENCE", peace.Influence)));
+            if (peace.Reparations != 0)
+                lines.Add(Payment("{=cdp_peace_reparations}{PAYER} paid {RECEIVER} {GOLD} gold in war reparations.", making, other, peace.Reparations));
+            if (peace.DailyTribute != 0)
+                lines.Add(Payment("{=cdp_peace_tribute}{PAYER} pays {RECEIVER} a tribute of {GOLD} gold a day.", making, other, peace.DailyTribute));
+            var fiefs = (peace.FiefsReturned ?? new List<string>()).Select(Settlement.Find).Where(fief => fief != null).Select(fief => fief.Name.ToString()).ToList();
+            if (fiefs.Count > 0)
+                lines.Add(Text("{=cdp_peace_fiefs}{KINGDOM} has given back to {OTHER}: {FIEFS}.",
+                    ("KINGDOM", making.Name), ("OTHER", other.Name), ("FIEFS", string.Join(", ", fiefs))));
+            if (peace.KingdomMakingPeaceDestroyed)
+                lines.Add(Text("{=cdp_peace_destroyed}{KINGDOM} is no more.", ("KINGDOM", making.Name)));
+            if (peace.OtherKingdomDestroyed)
+                lines.Add(Text("{=cdp_peace_destroyed}{KINGDOM} is no more.", ("KINGDOM", other.Name)));
+
+            var title = Text(player == making && !peace.IsTie ? "{=cdp_peace_title_forced}Forced Peace" : "{=cdp_peace_title}Peace");
+            InformationManager.ShowInquiry(new InquiryData(title, string.Join("\n\n", lines), true, false,
+                GameTexts.FindText("str_ok").ToString(), null, null, null));
+            return true;
+        }
+
+        // A positive amount goes from the kingdom making peace to the other, a negative one back.
+        private static string Payment(string text, Kingdom making, Kingdom other, int amount) =>
+            Text(text, ("PAYER", amount > 0 ? making.Name : other.Name), ("RECEIVER", amount > 0 ? other.Name : making.Name), ("GOLD", Math.Abs(amount)));
+
+        private static Kingdom Find(string stringId) => Kingdom.All.FirstOrDefault(kingdom => kingdom.StringId == stringId);
+
+        private static string Text(string text, params (string Name, object Value)[] variables)
+        {
+            var textObject = new TextObject(text);
+            foreach (var (name, value) in variables)
+            {
+                switch (value)
+                {
+                    case TextObject nested: textObject.SetTextVariable(name, nested); break;
+                    case int number: textObject.SetTextVariable(name, number); break;
+                    default: textObject.SetTextVariable(name, value?.ToString() ?? string.Empty); break;
+                }
+            }
+            return textObject.ToString();
+        }
+    }
+}

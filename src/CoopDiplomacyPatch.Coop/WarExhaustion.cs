@@ -5,6 +5,7 @@ using System.Linq;
 using System.Reflection;
 using CoopDiplomacyPatch.Messages;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.Settlements;
 
 namespace CoopDiplomacyPatch.Bridge
 {
@@ -17,6 +18,9 @@ namespace CoopDiplomacyPatch.Bridge
     {
         private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
 
+        private static readonly string[] PeaceArguments =
+            { "kingdomMakingPeace", "otherKingdom", "isATie", "diplomacyCost", "dailyPeaceTributeToPay", "fiefsToBeReturned", "shouldBeDestroyed" };
+
         // What DiplomacyPatches patches.
         public static MethodInfo AddUIElements { get; private set; }
         public static MethodInfo ApplyPeaceInternal { get; private set; }
@@ -26,9 +30,11 @@ namespace CoopDiplomacyPatch.Bridge
         public static MethodInfo OnAfterSaveLoaded { get; private set; }
         public static MethodInfo RegisterWarExhaustion { get; private set; }
         public static MethodInfo ClearWarExhaustion { get; private set; }
+        public static MethodInfo GetWarExhaustionBreakdown { get; private set; }
 
         private static MethodInfo _acceptPeace;
         private static int[] _acceptPeaceArguments;
+        private static Dictionary<string, int> _applyPeaceArguments;
 
         private static PropertyInfo _instance;
         private static FieldInfo _scores;
@@ -45,6 +51,20 @@ namespace CoopDiplomacyPatch.Bridge
         private static PropertyInfo _events;
         private static MethodInfo _onInitialized;
         private static ConstructorInfo _initializedEvent;
+
+        private static Type _row;
+        private static Type _rowKind;
+        private static PropertyInfo _rowType;
+        private static PropertyInfo _rowCount1;
+        private static PropertyInfo _rowCount2;
+        private static PropertyInfo _rowExhaustion1;
+        private static PropertyInfo _rowExhaustion2;
+
+        // The server's war report rows of each war, in a player's game, by PairKey.
+        private static readonly Dictionary<string, (string Kingdom1, List<WarExhaustionBreakdownEntry> Rows)> Breakdowns =
+            new Dictionary<string, (string, List<WarExhaustionBreakdownEntry>)>();
+
+        private static bool _breakdownFailureLogged;
 
         /// <summary>Finds everything this patch uses in Diplomacy, or fails naming what is missing.</summary>
         public static void Bind(Assembly diplomacy)
@@ -74,18 +94,25 @@ namespace CoopDiplomacyPatch.Bridge
             RegisterWarExhaustion = MethodOf(manager, "RegisterWarExhaustion");
             ClearWarExhaustion = MethodOf(manager, "ClearWarExhaustion");
 
+            GetWarExhaustionBreakdown = MethodOf(manager, "GetWarExhaustionBreakdown");
+            _row = manager.GetNestedType("WarExhaustionBreakdown", Any) ?? throw Missing("WarExhaustionManager.WarExhaustionBreakdown");
+            _rowKind = TypeIn(diplomacy, "Diplomacy.WarExhaustion.WarExhaustionType");
+            _rowType = PropertyOf(_row, "Type");
+            _rowCount1 = PropertyOf(_row, "ValueFaction1");
+            _rowCount2 = PropertyOf(_row, "ValueFaction2");
+            _rowExhaustion1 = PropertyOf(_row, "WarExhaustionValueFaction1");
+            _rowExhaustion2 = PropertyOf(_row, "WarExhaustionValueFaction2");
+
             AddUIElements = MethodOf(TypeIn(diplomacy, "Diplomacy.CampaignBehaviors.UIBehavior"), "AddUIElements");
 
             var peace = TypeIn(diplomacy, "Diplomacy.DiplomaticAction.WarPeace.KingdomPeaceAction");
             ApplyPeaceInternal = MethodOf(peace, "ApplyPeaceInternal");
             _acceptPeace = MethodOf(peace, "AcceptPeace");
             // AcceptPeace takes a subset of ApplyPeaceInternal's arguments, under the same names.
-            var applyParameters = ApplyPeaceInternal.GetParameters().Select(p => p.Name).ToList();
-            _acceptPeaceArguments = _acceptPeace.GetParameters().Select(p =>
-            {
-                var index = applyParameters.IndexOf(p.Name);
-                return index >= 0 ? index : throw Missing($"ApplyPeaceInternal argument '{p.Name}'");
-            }).ToArray();
+            _applyPeaceArguments = ApplyPeaceInternal.GetParameters().Select((p, i) => (p.Name, i)).ToDictionary(p => p.Name, p => p.i);
+            _acceptPeaceArguments = _acceptPeace.GetParameters().Select(p => ArgumentIndex(p.Name)).ToArray();
+            foreach (var name in PeaceArguments)
+                ArgumentIndex(name);
 
             var events = TypeIn(diplomacy, "Diplomacy.Events.DiplomacyEvents");
             _events = PropertyOf(events, "Instance");
@@ -97,6 +124,40 @@ namespace CoopDiplomacyPatch.Bridge
         /// <summary>Diplomacy's peace without its questions, from ApplyPeaceInternal's arguments.</summary>
         public static void AcceptPeace(object[] applyPeaceInternalArguments) =>
             _acceptPeace.Invoke(null, _acceptPeaceArguments.Select(i => applyPeaceInternalArguments[i]).ToArray());
+
+        /// <summary>What a peace from ApplyPeaceInternal's arguments cost and gave, for the players of both kingdoms.</summary>
+        public static WarExhaustionPeace DescribePeace(object[] applyPeaceInternalArguments)
+        {
+            object Argument(string name) => applyPeaceInternalArguments[ArgumentIndex(name)];
+
+            var making = (Kingdom)Argument("kingdomMakingPeace");
+            var other = (Kingdom)Argument("otherKingdom");
+            var cost = Argument("diplomacyCost");
+            var peace = new WarExhaustionPeace
+            {
+                Protocol = MessageTypes.Protocol,
+                KingdomMakingPeace = making.StringId,
+                OtherKingdom = other.StringId,
+                IsTie = (bool)Argument("isATie"),
+                Gold = (int)Number(Member(Member(cost, "GoldCost"), "Value")),
+                Influence = (int)Number(Member(Member(cost, "InfluenceCost"), "Value")),
+                DailyTribute = (int)Argument("dailyPeaceTributeToPay"),
+                FiefsReturned = (Argument("fiefsToBeReturned") as IEnumerable)?.OfType<Town>().Select(town => town.Settlement.StringId).ToList()
+                    ?? new List<string>(),
+            };
+            foreach (var wallet in Member(cost, "KingdomWalletCosts") as IEnumerable ?? Array.Empty<object>())
+            {
+                var value = (int)Number(Member(wallet, "Value"));
+                if (ReferenceEquals(Member(wallet, "PayingKingdom"), making))
+                    peace.Reparations += value;
+                else if (ReferenceEquals(Member(wallet, "ReceivingKingdom"), making))
+                    peace.Reparations -= value;
+            }
+            var destroyed = Argument("shouldBeDestroyed");
+            peace.KingdomMakingPeaceDestroyed = Member(destroyed, "KingdomMakingPeace") is true;
+            peace.OtherKingdomDestroyed = Member(destroyed, "OtherKingdom") is true;
+            return peace;
+        }
 
         /// <summary>Every war's exhaustion in this game, by the kingdoms' string ids. Empty without war exhaustion.</summary>
         public static List<WarExhaustionPair> Read()
@@ -126,6 +187,7 @@ namespace CoopDiplomacyPatch.Bridge
                         Value2 = (float)_value2.GetValue(score),
                         Victor = Convert.ToInt32(_victor.GetValue(score)),
                         QuestState = Convert.ToInt32(_questState.GetValue(score)),
+                        Breakdown = ReadBreakdown(manager, first, second),
                     };
                     if (rates != null && rates.Contains(key))
                     {
@@ -138,6 +200,39 @@ namespace CoopDiplomacyPatch.Bridge
                 }
             }
             return pairs;
+        }
+
+        // The rows of the war report, from Diplomacy itself. A war it cannot report on goes without.
+        private static List<WarExhaustionBreakdownEntry> ReadBreakdown(object manager, Kingdom first, Kingdom second)
+        {
+            try
+            {
+                var rows = new List<WarExhaustionBreakdownEntry>();
+                if (GetWarExhaustionBreakdown.Invoke(manager, new object[] { first, second }) is IList list)
+                {
+                    foreach (var row in list)
+                    {
+                        rows.Add(new WarExhaustionBreakdownEntry
+                        {
+                            Type = Convert.ToInt32(_rowType.GetValue(row)),
+                            Count1 = (int)_rowCount1.GetValue(row),
+                            Count2 = (int)_rowCount2.GetValue(row),
+                            Exhaustion1 = (float)_rowExhaustion1.GetValue(row),
+                            Exhaustion2 = (float)_rowExhaustion2.GetValue(row),
+                        });
+                    }
+                }
+                return rows;
+            }
+            catch (Exception e)
+            {
+                if (!_breakdownFailureLogged)
+                {
+                    _breakdownFailureLogged = true;
+                    Log.Warn($"server: Diplomacy's war report for {first.StringId} and {second.StringId} could not be read, players see it without rows: {BridgeLoader.Describe(e)}");
+                }
+                return null;
+            }
         }
 
         /// <summary>
@@ -157,6 +252,7 @@ namespace CoopDiplomacyPatch.Bridge
 
             scores.Clear();
             rates.Clear();
+            Breakdowns.Clear();
             var applied = 0;
             foreach (var pair in pairs)
             {
@@ -176,11 +272,41 @@ namespace CoopDiplomacyPatch.Bridge
                     : Record(pair.Value1, pair.Value2, pair.Victor, pair.QuestState);
                 if (pair.HasRates)
                     rates[key] = reversed ? Record(pair.Rate2, pair.Rate1, 0, 0) : Record(pair.Rate1, pair.Rate2, 0, 0);
+                if (pair.Breakdown != null)
+                    Breakdowns[PairKey(pair.Kingdom1, pair.Kingdom2)] = (pair.Kingdom1, pair.Breakdown);
                 applied++;
             }
             RefreshMapGauge();
             return applied;
         }
+
+        /// <summary>
+        /// Puts the server's rows into the war report Diplomacy has just built for two kingdoms, in
+        /// a player's game. Diplomacy builds them from the events it recorded, which in a player's
+        /// game stopped when the player joined. Without rows from the server it is left as it is.
+        /// </summary>
+        public static void ReplaceBreakdown(IList report, Kingdom kingdom1, Kingdom kingdom2)
+        {
+            if (kingdom1 == null || kingdom2 == null
+                || !Breakdowns.TryGetValue(PairKey(kingdom1.StringId, kingdom2.StringId), out var synced))
+                return;
+            var swap = synced.Kingdom1 != kingdom1.StringId;
+            report.Clear();
+            foreach (var entry in synced.Rows)
+            {
+                // The rows go without their lists of single events, which stay on the server;
+                // Diplomacy shows no tooltip then.
+                var row = Activator.CreateInstance(_row);
+                _rowType.SetValue(row, Enum.ToObject(_rowKind, entry.Type));
+                _rowCount1.SetValue(row, swap ? entry.Count2 : entry.Count1);
+                _rowCount2.SetValue(row, swap ? entry.Count1 : entry.Count2);
+                _rowExhaustion1.SetValue(row, swap ? entry.Exhaustion2 : entry.Exhaustion1);
+                _rowExhaustion2.SetValue(row, swap ? entry.Exhaustion1 : entry.Exhaustion2);
+                report.Add(row);
+            }
+        }
+
+        public static void Forget() => Breakdowns.Clear();
 
         // Diplomacy's map gauge rebuilds itself when it hears of a war of the player's kingdom
         // being set up, and not otherwise.
@@ -202,10 +328,27 @@ namespace CoopDiplomacyPatch.Bridge
             return key;
         }
 
+        private static string PairKey(string a, string b) => string.CompareOrdinal(a, b) <= 0 ? a + "|" + b : b + "|" + a;
+
         private static object Record(float value1, float value2, int victor, int questState) =>
             _record.Invoke(new[] { value1, value2, Enum.ToObject(_victorType, victor), Enum.ToObject(_questStateType, questState), (object)false });
 
         private static int SwapSides(int victor) => ((victor & 1) << 1) | ((victor & 2) >> 1);
+
+        private static int ArgumentIndex(string name) =>
+            _applyPeaceArguments.TryGetValue(name, out var index) ? index : throw Missing($"ApplyPeaceInternal argument '{name}'");
+
+        // A property or field of whatever Diplomacy passed, read by name.
+        private static object Member(object target, string name)
+        {
+            if (target == null) return null;
+            var type = target.GetType();
+            var property = type.GetProperty(name, Any);
+            if (property != null) return property.GetValue(target);
+            return type.GetField(name, Any)?.GetValue(target);
+        }
+
+        private static float Number(object value) => value == null ? 0f : Convert.ToSingle(value);
 
         private static Type TypeIn(Assembly assembly, string name) => assembly.GetType(name, throwOnError: false) ?? throw Missing(name);
 

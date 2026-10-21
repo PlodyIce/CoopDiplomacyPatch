@@ -11,9 +11,14 @@ namespace CoopDiplomacyPatch
     /// </summary>
     internal static class Log
     {
+        // A server that runs for weeks sends war exhaustion thousands of times; details stop here.
+        private const long DetailLimitBytes = 5 * 1024 * 1024;
+
         private static readonly object Gate = new object();
         private static string _path;
         private static bool _resolved;
+        private static long _written;
+        private static bool _detailStopped;
 
         public static void Info(string message) => Write("INF", message, console: true);
 
@@ -36,8 +41,16 @@ namespace CoopDiplomacyPatch
                 try
                 {
                     var path = ResolvePath();
-                    if (path != null)
-                        File.AppendAllText(path, $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}");
+                    if (path == null) return;
+                    if (!console && _written > DetailLimitBytes)
+                    {
+                        if (_detailStopped) return;
+                        _detailStopped = true;
+                        message = $"the log has reached {DetailLimitBytes / (1024 * 1024)} MB; from here on it leaves out details";
+                    }
+                    var line = $"{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff} [{level}] {message}{Environment.NewLine}";
+                    File.AppendAllText(path, line);
+                    _written += line.Length;
                 }
                 catch { /* neither must a log file that cannot be written */ }
             }

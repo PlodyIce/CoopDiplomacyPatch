@@ -13,7 +13,8 @@ namespace CoopDiplomacyPatch.Bridge
     /// <summary>
     /// The server sends its war exhaustion to every player whenever it changes, and to a player
     /// who asks for it. A player asks once the campaign map is up, and again every few seconds
-    /// until the answer has arrived.
+    /// until the answer has arrived. A peace that war exhaustion forced is told to all players;
+    /// those of the two kingdoms see it.
     /// </summary>
     internal static class WarExhaustionSync
     {
@@ -38,6 +39,7 @@ namespace CoopDiplomacyPatch.Bridge
         {
             MessageBroker.Instance.Subscribe<WarExhaustionRequest>(Handlers.OnRequest);
             MessageBroker.Instance.Subscribe<WarExhaustionState>(Handlers.OnState);
+            MessageBroker.Instance.Subscribe<WarExhaustionPeace>(Handlers.OnPeace);
         }
 
         public static void MarkChanged()
@@ -62,12 +64,30 @@ namespace CoopDiplomacyPatch.Bridge
             _changed = false;
             _mapSeen = false;
             _received = false;
+            WarExhaustion.Forget();
         }
 
         public static void Tick()
         {
             if (CoopSession.IsServer) SendIfChanged();
             else if (CoopSession.IsClient) RequestUntilReceived();
+        }
+
+        /// <summary>On the server, from ApplyPeaceInternal's arguments: tells all players about a peace war exhaustion forced.</summary>
+        public static void TellPeace(object[] applyPeaceInternalArguments)
+        {
+            var network = CoopSession.Network;
+            if (!CoopSession.IsServer || network == null) return;
+            try
+            {
+                var peace = WarExhaustion.DescribePeace(applyPeaceInternalArguments);
+                network.SendAll(peace);
+                Log.Info($"server: war exhaustion made {peace.KingdomMakingPeace} make peace with {peace.OtherKingdom}" + (peace.IsTie ? " in a tie" : string.Empty) + "; players told");
+            }
+            catch (Exception e)
+            {
+                Log.Error("server: a peace from war exhaustion could not be told to the players: " + BridgeLoader.Describe(e));
+            }
         }
 
         private static void SendIfChanged()
@@ -83,10 +103,6 @@ namespace CoopDiplomacyPatch.Bridge
                 Log.Info($"server: sent war exhaustion of {state.Pairs.Count} wars to the players, and will again whenever it changes");
             Log.Detail($"server: sent {Describe(state.Pairs)}");
         }
-
-        private static string Describe(List<WarExhaustionPair> pairs) =>
-            pairs.Count == 0 ? "no wars" : string.Join("; ", pairs.ConvertAll(p =>
-                $"{p.Kingdom1} {p.Value1:0.##} / {p.Kingdom2} {p.Value2:0.##}" + (p.Victor != 0 ? $" victor {p.Victor}" : string.Empty)));
 
         private static void RequestUntilReceived()
         {
@@ -106,6 +122,10 @@ namespace CoopDiplomacyPatch.Bridge
 
         private static WarExhaustionState Snapshot() =>
             new WarExhaustionState { Protocol = MessageTypes.Protocol, Pairs = WarExhaustion.Read() };
+
+        private static string Describe(List<WarExhaustionPair> pairs) =>
+            pairs.Count == 0 ? "no wars" : string.Join("; ", pairs.ConvertAll(p =>
+                $"{p.Kingdom1} {p.Value1:0.##} / {p.Kingdom2} {p.Value2:0.##}" + (p.Victor != 0 ? $" victor {p.Victor}" : string.Empty)));
 
         // Messages arrive on Coop's network thread; the game's state is only touched on the game thread.
         private sealed class Receiver
@@ -155,6 +175,18 @@ namespace CoopDiplomacyPatch.Bridge
                     Log.Detail($"client: took over {Describe(pairs)}");
                     _received = true;
                 }, context: "CoopDiplomacyPatch: war exhaustion from the server");
+            }
+
+            public void OnPeace(MessagePayload<WarExhaustionPeace> payload)
+            {
+                if (!CoopSession.IsClient || payload.What == null) return;
+                var peace = payload.What;
+                GameThread.RunSafe(() =>
+                {
+                    if (!_mapSeen) return;
+                    var shown = PeaceNotice.ShowIfConcerned(peace);
+                    Log.Info($"client: war exhaustion made {peace.KingdomMakingPeace} make peace with {peace.OtherKingdom}" + (shown ? "; shown to the player" : string.Empty));
+                }, context: "CoopDiplomacyPatch: peace from war exhaustion");
             }
         }
     }

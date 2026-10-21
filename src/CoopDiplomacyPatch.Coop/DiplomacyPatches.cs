@@ -1,3 +1,5 @@
+using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
@@ -17,20 +19,26 @@ namespace CoopDiplomacyPatch.Bridge
         private static bool _gaugeLogged;
         private static bool _peaceLogged;
 
+        // Above zero while Diplomacy checks, once a day, which wars war exhaustion ends.
+        private static int _exhaustionPeaceCheck;
+
         public static void Apply(Harmony harmony)
         {
             Patch(harmony, WarExhaustion.AddUIElements, prefix: nameof(LeaveOutMapGaugeOnServer));
             Patch(harmony, WarExhaustion.ApplyPeaceInternal, prefix: nameof(AcceptPeaceOnServer));
+            Patch(harmony, WarExhaustion.ProcessWarExhaustion, prefix: nameof(BeginExhaustionPeaceCheck), finalizer: nameof(EndExhaustionPeaceCheck));
 
             foreach (var method in new[] { WarExhaustion.UpdateDaily, WarExhaustion.ProcessWarExhaustion, WarExhaustion.AddWarExhaustion, WarExhaustion.OnAfterSaveLoaded })
                 Patch(harmony, method, prefix: nameof(SkipInPlayersGame));
 
             foreach (var method in new[] { WarExhaustion.AddWarExhaustion, WarExhaustion.RegisterWarExhaustion, WarExhaustion.ClearWarExhaustion, WarExhaustion.OnAfterSaveLoaded })
                 Patch(harmony, method, postfix: nameof(NoteChangeOnServer));
+
+            Patch(harmony, WarExhaustion.GetWarExhaustionBreakdown, postfix: nameof(ServerRowsInPlayersGame));
         }
 
-        private static void Patch(Harmony harmony, MethodBase original, string prefix = null, string postfix = null) =>
-            harmony.Patch(original, prefix: Own(prefix), postfix: Own(postfix));
+        private static void Patch(Harmony harmony, MethodBase original, string prefix = null, string postfix = null, string finalizer = null) =>
+            harmony.Patch(original, prefix: Own(prefix), postfix: Own(postfix), finalizer: Own(finalizer));
 
         private static HarmonyMethod Own(string name) =>
             name == null ? null : new HarmonyMethod(typeof(DiplomacyPatches).GetMethod(name, BindingFlags.Static | BindingFlags.NonPublic));
@@ -51,7 +59,8 @@ namespace CoopDiplomacyPatch.Bridge
 
         // Where Diplomacy would first ask the player, the server makes the peace straight away,
         // as between kingdoms of the AI: nobody can answer a dialog on a server. In Coop the
-        // kingdoms of players are kingdoms of the AI to the server in any case.
+        // kingdoms of players are kingdoms of the AI to the server in any case. A peace that
+        // war exhaustion forced is then told to the players, who would have seen a dialog.
         private static bool AcceptPeaceOnServer(object[] __args)
         {
             if (!Runtime.IsDedicatedServer) return true;
@@ -68,7 +77,20 @@ namespace CoopDiplomacyPatch.Bridge
             {
                 ExceptionDispatchInfo.Capture(e.InnerException).Throw();
             }
+            if (_exhaustionPeaceCheck > 0)
+                WarExhaustionSync.TellPeace(__args);
             return false;
+        }
+
+        private static void BeginExhaustionPeaceCheck()
+        {
+            if (Runtime.IsDedicatedServer) _exhaustionPeaceCheck++;
+        }
+
+        private static Exception EndExhaustionPeaceCheck(Exception __exception)
+        {
+            if (Runtime.IsDedicatedServer && _exhaustionPeaceCheck > 0) _exhaustionPeaceCheck--;
+            return __exception;
         }
 
         // In a player's game, Diplomacy would count war exhaustion from what that game sees, which
@@ -84,6 +106,13 @@ namespace CoopDiplomacyPatch.Bridge
         private static void NoteChangeOnServer()
         {
             if (CoopSession.IsServer) WarExhaustionSync.MarkChanged();
+        }
+
+        // The rows of the war report come from the server as well.
+        private static void ServerRowsInPlayersGame(object __result, Kingdom kingdom1, Kingdom kingdom2)
+        {
+            if (CoopSession.IsClient && __result is IList report)
+                WarExhaustion.ReplaceBreakdown(report, kingdom1, kingdom2);
         }
     }
 }
