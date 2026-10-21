@@ -1,0 +1,122 @@
+# CoopDiplomacyPatch
+
+Makes the war exhaustion of [Diplomacy](https://steamcommunity.com/sharedfiles/filedetails/?id=2881380744)
+work in [Bannerlord Coop](https://steamcommunity.com/sharedfiles/filedetails/?id=3770450698):
+the server keeps it, and every player sees the server's values.
+
+An unofficial companion mod. It is not made, endorsed or supported by the
+Bannerlord Coop team (Bannerlord Coop LLC) or by the Diplomacy team.
+
+## Why
+
+Without this patch, war exhaustion does not work in Coop:
+
+- **On a dedicated server** it fails on every campaign tick. Diplomacy adds
+  its war exhaustion gauge to the map screen from a campaign tick, and a
+  server has no map screen. Servers therefore run with war exhaustion
+  switched off.
+- **In each player's game** Diplomacy goes on counting war exhaustion on its
+  own, from what that game sees, which in Coop is not every battle. When it
+  reaches 100 there, Diplomacy tries to force a peace, Coop refuses it in a
+  player's game, and Diplomacy tries again the next day, and the next.
+
+## What it does
+
+On a dedicated server:
+
+- War exhaustion runs, without the map gauge.
+- Where Diplomacy would ask the player before a peace, the server makes it
+  at once, as between kingdoms of the AI: nobody can answer a dialog on a
+  server. In Coop the kingdoms of players are kingdoms of the AI to the
+  server anyway.
+- The server sends the war exhaustion of every war to all players whenever
+  it changes, and to a player who joins.
+
+In a player's game, during a Coop session:
+
+- Diplomacy counts no war exhaustion of its own and forces no peace.
+- The map gauge, the kingdom screen and the war report show the server's
+  values, including the rows of the war report.
+- When war exhaustion ends a war of the player's kingdom, the player sees
+  what it cost: gold and influence, war reparations, tribute, fiefs given
+  back.
+
+Outside a Coop session, in single player, Diplomacy runs unchanged.
+
+## Requirements
+
+| | Version tested |
+|---|---|
+| Mount & Blade II: Bannerlord | v1.4.8 |
+| Bannerlord Coop | v0.1.6 |
+| Diplomacy, with Harmony, ButterLib, UIExtenderEx and Mod Configuration Menu v5 | v1.5.4 |
+
+The server and every player need the patch, in the same version: Coop
+compares the mods of a joining player with the server's.
+
+## Installing
+
+**Players:** subscribe on the Steam Workshop and enable CoopDiplomacyPatch
+in the launcher, after Diplomacy and before Coop. Keep war exhaustion on in
+Diplomacy's options (Mod Options, Diplomacy); it is on by default, and the
+map gauge only exists with it.
+
+**Servers:** load the module like the other mods, after Diplomacy and before
+Coop, and switch war exhaustion on in Diplomacy's settings,
+`Configs\ModSettings\Global\Diplomacy\DiplomacySettings_v1.2.json`:
+`"EnableWarExhaustion": true`.
+
+[bannerlordcoop-server-manager](https://github.com/PlodyIce/bannerlordcoop-server-manager)
+runs Coop servers with Workshop mods on Linux. It switches war exhaustion off
+for Diplomacy, and on again when this patch is part of the set.
+
+## Limits
+
+- The rows of the war report show no tooltip in a player's game. The lists
+  of single events behind them stay on the server.
+- Diplomacy's own buttons for kingdom rulers, such as Make Peace or Declare
+  War, do not work in Coop, with or without this patch: they act in the
+  player's game, where Coop refuses changes to the campaign.
+- Diplomacy's other state, such as non-aggression pacts and civil wars, still
+  runs in each player's game on its own.
+- Tested with one player at a time. Several players at once and rebel
+  kingdoms have not been tested yet.
+
+## Logs
+
+Both sides write to `Documents\Mount and Blade II Bannerlord\Configs\ModLogs\`:
+`CoopDiplomacyPatch-client.log` in a player's game,
+`CoopDiplomacyPatch-server.log` on a server, with the previous run kept as
+`.previous.log`. A server also writes its lines to its console.
+
+## How it works
+
+The module has two parts. `CoopDiplomacyPatch.dll`, the submodule the game
+loads, references neither Coop nor Diplomacy. Once both are loaded it loads
+`CoopDiplomacyPatch.Coop.dll`, which is built against Coop's libraries and
+sends its own messages through Coop's message broker and network. Diplomacy
+is reached through reflection: the classes involved are internal, and its
+library is named after the game version. Kingdoms are matched by their
+string ids, since Diplomacy's own keys use ids that can differ between server
+and players for kingdoms made during the campaign.
+
+## Building
+
+Needs the .NET SDK (8 or newer), the game, and the Steam Workshop items of
+Coop and Harmony, whose libraries the build compiles against without copying
+them.
+
+1. Copy `local.props.example` to `local.props` and point it at your game and
+   Workshop folders.
+2. `dotnet build src/CoopDiplomacyPatch.Coop -c Release`
+
+The module is assembled in `out\CoopDiplomacyPatch`. `workshop\upload.ps1`
+uploads it with TaleWorlds' Workshop uploader.
+
+## License
+
+MIT, see [LICENSE](LICENSE). The patch contains no code of Coop or Diplomacy
+and ships none of their files.
+
+Diplomacy is made by the Diplomacy Team and licensed CC BY-NC-SA 4.0.
+Bannerlord Coop is made by the Bannerlord Coop team.

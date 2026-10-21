@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using CoopDiplomacyPatch.Messages;
 using TaleWorlds.CampaignSystem;
@@ -69,7 +70,8 @@ namespace CoopDiplomacyPatch.Bridge
                 switch (value)
                 {
                     case TextObject nested: textObject.SetTextVariable(name, nested); break;
-                    case int number: textObject.SetTextVariable(name, number); break;
+                    // Amounts reach six figures; grouped as the player's system writes numbers.
+                    case int number: textObject.SetTextVariable(name, number.ToString("N0", CultureInfo.CurrentCulture)); break;
                     default: textObject.SetTextVariable(name, value?.ToString() ?? string.Empty); break;
                 }
             }

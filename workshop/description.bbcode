@@ -1,0 +1,45 @@
+[h1]CoopDiplomacyPatch[/h1]
+Makes the war exhaustion of [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2881380744]Diplomacy[/url] work in [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3770450698]Bannerlord Coop[/url]: the server keeps it, and every player sees the server's values.
+
+[i]An unofficial companion mod. It is not made, endorsed or supported by the Bannerlord Coop team or by the Diplomacy team.[/i]
+
+[h2]Why[/h2]
+[list]
+[*][b]On a dedicated server[/b] war exhaustion fails on every campaign tick: Diplomacy adds its gauge to the map screen, which a server does not have. Servers therefore run with war exhaustion switched off.
+[*][b]In each player's game[/b] Diplomacy goes on counting war exhaustion on its own and tries to force a peace there, which Coop refuses, every day again.
+[/list]
+
+[h2]What it does[/h2]
+[list]
+[*]The server runs war exhaustion and sends it to every player whenever it changes.
+[*]Players see the server's values: map gauge, kingdom screen and war report.
+[*]Players' games count no war exhaustion of their own and force no peace.
+[*]When war exhaustion ends a war of your kingdom, you see what it cost: gold and influence, war reparations, tribute, fiefs given back.
+[/list]
+In single player, outside a Coop session, Diplomacy runs unchanged.
+
+[h2]Install[/h2]
+[b]The server and every player need this mod, in the same version.[/b]
+[list]
+[*][b]Players:[/b] enable it in the launcher after Diplomacy and before Coop. Keep war exhaustion on in Diplomacy's options; it is on by default.
+[*][b]Servers:[/b] load it after Diplomacy and before Coop, and set "EnableWarExhaustion": true in Configs\ModSettings\Global\Diplomacy\DiplomacySettings_v1.2.json.
+[/list]
+
+[h2]Requirements[/h2]
+[list]
+[*]Bannerlord v1.4.8
+[*]Bannerlord Coop v0.1.6
+[*]Diplomacy v1.5.4, with Harmony, ButterLib, UIExtenderEx and Mod Configuration Menu v5
+[/list]
+
+[h2]Limits[/h2]
+[list]
+[*]The rows of the war report show no tooltip with single events in a player's game.
+[*]Diplomacy's buttons for rulers, such as Make Peace, do not work in Coop, with or without this mod.
+[*]Diplomacy's other features, such as non-aggression pacts and civil wars, still run in each player's game on their own.
+[*]Tested with one player at a time.
+[/list]
+
+[h2]Source and logs[/h2]
+Source code, MIT licensed: [url=https://github.com/PlodyIce/CoopDiplomacyPatch]github.com/PlodyIce/CoopDiplomacyPatch[/url]
+Logs: Documents\Mount and Blade II Bannerlord\Configs\ModLogs\CoopDiplomacyPatch-*.log
