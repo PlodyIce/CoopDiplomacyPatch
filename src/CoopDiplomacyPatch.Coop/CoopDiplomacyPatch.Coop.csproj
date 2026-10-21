@@ -1,0 +1,44 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    The part that works with Coop and Diplomacy, loaded by the submodule once both
+    are present. Diplomacy is reached through reflection: its library carries the
+    game version in its name, and the classes this part needs are internal.
+  -->
+  <PropertyGroup>
+    <AssemblyName>CoopDiplomacyPatch.Coop</AssemblyName>
+    <RootNamespace>CoopDiplomacyPatch.Bridge</RootNamespace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\CoopDiplomacyPatch\CoopDiplomacyPatch.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Reference Include="TaleWorlds.Library"><HintPath>$(GameBin)\TaleWorlds.Library.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TaleWorlds.Core"><HintPath>$(GameBin)\TaleWorlds.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TaleWorlds.CampaignSystem"><HintPath>$(GameBin)\TaleWorlds.CampaignSystem.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TaleWorlds.ObjectSystem"><HintPath>$(GameBin)\TaleWorlds.ObjectSystem.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TaleWorlds.Localization"><HintPath>$(GameBin)\TaleWorlds.Localization.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="TaleWorlds.SaveSystem"><HintPath>$(GameBin)\TaleWorlds.SaveSystem.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="0Harmony"><HintPath>$(HarmonyBin)\0Harmony.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Common"><HintPath>$(CoopBin)\Common.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="GameInterface"><HintPath>$(CoopBin)\GameInterface.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="LiteNetLib"><HintPath>$(CoopBin)\LiteNetLib.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="protobuf-net.Core"><HintPath>$(CoopBin)\protobuf-net.Core.dll</HintPath><Private>false</Private></Reference>
+    <Reference Include="Autofac"><HintPath>$(CoopBin)\Autofac.dll</HintPath><Private>false</Private></Reference>
+  </ItemGroup>
+
+  <!-- The module folder as the game and a server load it: out\CoopDiplomacyPatch -->
+  <Target Name="AssembleModule" AfterTargets="Build">
+    <ItemGroup>
+      <ModuleBinary Include="$(OutDir)CoopDiplomacyPatch.dll;$(OutDir)CoopDiplomacyPatch.pdb;$(OutDir)CoopDiplomacyPatch.Coop.dll;$(OutDir)CoopDiplomacyPatch.Coop.pdb" />
+    </ItemGroup>
+    <RemoveDir Directories="$(ModuleOut)" />
+    <Copy SourceFiles="$(MSBuildThisFileDirectory)..\..\module\SubModule.xml" DestinationFolder="$(ModuleOut)" />
+    <Copy SourceFiles="@(ModuleBinary)" DestinationFolder="$(ModuleOut)\bin\Win64_Shipping_Client" />
+    <Copy SourceFiles="@(ModuleBinary)" DestinationFolder="$(ModuleOut)\bin\Win64_Shipping_Server" />
+    <Message Importance="high" Text="Module assembled in $(ModuleOut)" />
+  </Target>
+
+</Project>

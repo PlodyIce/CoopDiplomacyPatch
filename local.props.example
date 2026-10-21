@@ -1,0 +1,7 @@
+<Project>
+  <!-- Copy to local.props and adjust: where Steam keeps the game and its Workshop downloads. -->
+  <PropertyGroup>
+    <GameFolder>D:\SteamLibrary\steamapps\common\Mount &amp; Blade II Bannerlord</GameFolder>
+    <WorkshopFolder>D:\SteamLibrary\steamapps\workshop\content\261550</WorkshopFolder>
+  </PropertyGroup>
+</Project>

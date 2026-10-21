@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Module>
+    <Name value="CoopDiplomacyPatch"/>
+    <Id value="CoopDiplomacyPatch"/>
+    <Version value="v0.1.0"/>
+    <DefaultModule value="false"/>
+    <ModuleCategory value="Singleplayer"/>
+    <SingleplayerModule value="true"/>
+    <MultiplayerModule value="false"/>
+    <Official value="false"/>
+    <DependedModules>
+        <DependedModule Id="Native"/>
+        <DependedModule Id="SandBoxCore"/>
+        <DependedModule Id="Sandbox"/>
+        <DependedModule Id="Bannerlord.Harmony"/>
+        <DependedModule Id="Bannerlord.Diplomacy"/>
+    </DependedModules>
+    <DependedModuleMetadatas>
+        <DependedModuleMetadata id="Bannerlord.Harmony" order="LoadBeforeThis"/>
+        <DependedModuleMetadata id="Bannerlord.Diplomacy" order="LoadBeforeThis"/>
+        <DependedModuleMetadata id="Coop" order="LoadAfterThis" optional="true"/>
+    </DependedModuleMetadatas>
+    <SubModules>
+        <!-- No DedicatedServerType or IsNoRenderModeElement tag: the same
+             submodule loads in the game and on a dedicated server. -->
+        <SubModule>
+            <Name value="CoopDiplomacyPatch"/>
+            <DLLName value="CoopDiplomacyPatch.dll"/>
+            <SubModuleClassType value="CoopDiplomacyPatch.SubModule"/>
+        </SubModule>
+    </SubModules>
+</Module>

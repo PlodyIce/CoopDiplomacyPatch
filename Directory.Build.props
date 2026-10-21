@@ -1,0 +1,32 @@
+<Project>
+  <!--
+    The build compiles against the game and two Steam Workshop items, Coop and
+    Harmony, and copies none of their files. Point it at them in local.props,
+    which is not committed (see local.props.example), or on the command line
+    with -p:GameFolder=... -p:WorkshopFolder=...
+  -->
+  <Import Project="$(MSBuildThisFileDirectory)local.props" Condition="Exists('$(MSBuildThisFileDirectory)local.props')" />
+
+  <PropertyGroup>
+    <GameFolder Condition="'$(GameFolder)' == ''">C:\Program Files (x86)\Steam\steamapps\common\Mount &amp; Blade II Bannerlord</GameFolder>
+    <WorkshopFolder Condition="'$(WorkshopFolder)' == ''">C:\Program Files (x86)\Steam\steamapps\workshop\content\261550</WorkshopFolder>
+    <GameBin>$(GameFolder)\bin\Win64_Shipping_Client</GameBin>
+    <HarmonyBin>$(WorkshopFolder)\2859188632\bin\Win64_Shipping_Client</HarmonyBin>
+    <CoopBin>$(WorkshopFolder)\3770450698\bin\Win64_Shipping_Client</CoopBin>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <!-- The game runs mods on .NET Framework 4.7.2; the dedicated server loads the same build on .NET 6. -->
+    <TargetFramework>net472</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <Deterministic>true</Deterministic>
+    <DebugType>portable</DebugType>
+    <Version>0.1.0</Version>
+    <Company>PlodyIce</Company>
+    <Product>CoopDiplomacyPatch</Product>
+    <Copyright>Copyright (c) 2026 PlodyIce</Copyright>
+    <ModuleOut>$(MSBuildThisFileDirectory)out\CoopDiplomacyPatch</ModuleOut>
+  </PropertyGroup>
+</Project>
