@@ -120,7 +120,14 @@ if ($answer -ne "y") {
     exit 1
 }
 
-& $uploader $task
+# The Steam library beside the uploader looks for steam_appid.txt in the current folder.
+Push-Location -LiteralPath (Split-Path -Parent $uploader)
+try {
+    & $uploader $task
+} finally {
+    Pop-Location
+}
 Write-Host ""
+Write-Host "The uploader exited with code $LASTEXITCODE."
 Write-Host "The uploader has finished. Without -ItemId, the new item's id is in the address of its page:"
 Write-Host "Steam, Workshop, Your Files, CoopDiplomacyPatch."
