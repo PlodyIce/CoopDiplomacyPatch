@@ -6,6 +6,7 @@ using System.Runtime.ExceptionServices;
 using HarmonyLib;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.BarterSystem.Barterables;
+using TaleWorlds.Localization;
 
 namespace CoopDiplomacyPatch.Bridge
 {
@@ -48,7 +49,20 @@ namespace CoopDiplomacyPatch.Bridge
                 Patch(harmony, method, prefix: nameof(NoDecisionsForPlayersClans));
             Patch(harmony, DiplomacyManagers.EnsureRuler, prefix: nameof(NoThroneRepairInPlayersGame));
             Patch(harmony, DiplomacyManagers.FindFiefBuyer, postfix: nameof(NoFiefSaleToPlayersOnServer));
-            Patch(harmony, DiplomacyManagers.PactAcceptance, postfix: nameof(NoPactWithPlayersOnServer));
+            Patch(harmony, DiplomacyManagers.PactAcceptance, postfix: nameof(PactsWithPlayersAskTheRuler));
+            foreach (var method in new[] { DiplomacyOffers.PactCosts, DiplomacyOffers.PactMade })
+                Patch(harmony, method, prefix: nameof(OfferPactToPlayersOnServer));
+
+            Patch(harmony, RulerActions.PeaceButton, prefix: nameof(MakePeaceThroughServer));
+            Patch(harmony, RulerActions.WarOrAllianceButton, prefix: nameof(DeclareWarOrEndAllianceThroughServer));
+            Patch(harmony, RulerActions.PactButton, prefix: nameof(FormPactThroughServer));
+            Patch(harmony, RulerActions.ReturnFiefButton, prefix: nameof(ReturnFiefThroughServer));
+            Patch(harmony, RulerActions.GrantFiefButton, prefix: nameof(GrantFiefThroughServer));
+            Patch(harmony, RulerActions.DonateGoldButton, prefix: nameof(DonateGoldThroughServer));
+            Patch(harmony, RulerActions.MessengerButton, prefix: nameof(NoMessengerInPlayersGame));
+            Patch(harmony, RulerActions.MessengerAvailability, postfix: nameof(NoMessengerAvailableInPlayersGame));
+            Patch(harmony, RulerActions.DiplomacyPanelOpened, postfix: nameof(RememberDiplomacyPanel));
+            Patch(harmony, RulerActions.DiplomacyPanelClosed, prefix: nameof(ForgetDiplomacyPanel));
         }
 
         private static void Patch(Harmony harmony, MethodBase original, string prefix = null, string postfix = null, string finalizer = null) =>
@@ -71,17 +85,26 @@ namespace CoopDiplomacyPatch.Bridge
             return false;
         }
 
-        // Where Diplomacy would first ask the player, the server makes the peace straight away,
-        // as between kingdoms of the AI: nobody can answer a dialog on a server. In Coop the
-        // kingdoms of players are kingdoms of the AI to the server in any case. A peace that
-        // war exhaustion forced is then told to the players, who would have seen a dialog.
+        // Diplomacy shows the human player a dialog about a peace: a notice when war exhaustion forces
+        // it on the player's kingdom, a proposal the player may decline when another kingdom offers
+        // it. Nobody can answer a dialog on a server. A peace offered to a kingdom ruled by a player is
+        // put to its ruler in the ruler's game; any other is made straight away, and a peace that war
+        // exhaustion forced is told to the players, who would have seen a dialog.
         private static bool AcceptPeaceOnServer(object[] __args)
         {
             if (!Runtime.IsDedicatedServer) return true;
             if (!_peaceLogged)
             {
                 _peaceLogged = true;
-                Log.Info("server: peace from Diplomacy is made without asking, a server has nobody to ask");
+                Log.Info("server: peace from Diplomacy is made without a dialog, except where a player rules the kingdom it is offered to");
+            }
+            var making = WarExhaustion.PeaceArgument(__args, "kingdomMakingPeace") as Kingdom;
+            var other = WarExhaustion.PeaceArgument(__args, "otherKingdom") as Kingdom;
+            var forced = CoopSession.IsPlayer(making?.Leader) && WarExhaustion.PeaceArgument(__args, "skipPlayerPrompts") is false;
+            if (!forced && CoopSession.IsServer && CoopSession.IsPlayer(other?.Leader))
+            {
+                DiplomacyOffers.OfferPeace(__args);
+                return false;
             }
             try
             {
@@ -153,18 +176,99 @@ namespace CoopDiplomacyPatch.Bridge
             otherClan = null;
         }
 
-        // Diplomacy asks the human player before the AI makes a pact with the player's kingdom. On a
-        // server nobody can be asked, so a kingdom ruled by a player takes no pact from the AI.
-        private static void NoPactWithPlayersOnServer(Kingdom otherKingdom, ref bool __result)
+        // Diplomacy asks the human player before a pact with the player's kingdom, rather than judging
+        // whether that kingdom would want it. On a server its ruler is asked, while online; a kingdom
+        // whose ruler is not takes no pact.
+        private static void PactsWithPlayersAskTheRuler(Kingdom otherKingdom, ref bool __result, ref TextObject textObject)
         {
-            if (!__result || !CoopSession.IsServer || !CoopSession.IsPlayer(otherKingdom?.Leader)) return;
+            if (!CoopSession.IsServer || !CoopSession.IsPlayer(otherKingdom?.Leader)) return;
+            if (CoopSession.TryGetPeer(otherKingdom.Leader, out _))
+            {
+                __result = true;
+                textObject = null;
+                return;
+            }
             if (!_pactLogged)
             {
                 _pactLogged = true;
-                Log.Info($"server: the AI considered a non-aggression pact with {otherKingdom.StringId}, ruled by a player; it makes none with players' kingdoms");
+                Log.Info($"server: a non-aggression pact with {otherKingdom.StringId} was considered while its ruler, a player, is not online; it takes none then");
             }
             __result = false;
+            textObject = new TextObject(DiplomacyOffers.RulerAway(otherKingdom));
         }
+
+        // Diplomacy's AI makes a pact with the human player's kingdom only once the player has accepted
+        // it. On a server the pact with a kingdom ruled by a player is offered to its ruler, without
+        // its costs yet, and made when the ruler accepts.
+        private static bool OfferPactToPlayersOnServer(Kingdom proposingKingdom, Kingdom otherKingdom, MethodBase __originalMethod)
+        {
+            if (!CoopSession.IsServer || DiplomacyOffers.MakingAcceptedPact || !CoopSession.IsPlayer(otherKingdom?.Leader)) return true;
+            if (__originalMethod.Name == DiplomacyOffers.PactMade.Name) DiplomacyOffers.OfferPact(proposingKingdom, otherKingdom);
+            return false;
+        }
+
+        // Diplomacy's buttons act in the player's game, where Coop refuses the change or keeps it to that
+        // game alone. In a Coop session they ask the server, which acts for everyone.
+        private static bool MakePeaceThroughServer(object __instance)
+        {
+            if (!CoopSession.IsClient) return true;
+            RulerActions.AskForPeace(__instance);
+            return false;
+        }
+
+        private static bool DeclareWarOrEndAllianceThroughServer(object __instance)
+        {
+            if (!CoopSession.IsClient) return true;
+            RulerActions.AskForWarOrAllianceEnd(__instance);
+            return false;
+        }
+
+        private static bool FormPactThroughServer(object __instance)
+        {
+            if (!CoopSession.IsClient) return true;
+            RulerActions.AskForPact(__instance);
+            return false;
+        }
+
+        private static bool ReturnFiefThroughServer(object __instance)
+        {
+            if (!CoopSession.IsClient) return true;
+            RulerActions.AskToReturnFief(__instance);
+            return false;
+        }
+
+        private static bool GrantFiefThroughServer(object __instance)
+        {
+            if (!CoopSession.IsClient) return true;
+            RulerActions.AskToGrantFief(__instance);
+            return false;
+        }
+
+        private static bool DonateGoldThroughServer(object __instance)
+        {
+            if (!CoopSession.IsClient) return true;
+            RulerActions.AskToDonateGold(__instance);
+            return false;
+        }
+
+        // A messenger travels to a hero and opens a conversation there, which in Coop the player's game
+        // cannot hold with a hero the server runs.
+        private static bool NoMessengerInPlayersGame()
+        {
+            if (!CoopSession.IsClient) return true;
+            RulerActions.TellNoMessengers();
+            return false;
+        }
+
+        private static void NoMessengerAvailableInPlayersGame(object __instance)
+        {
+            if (CoopSession.IsClient) RulerActions.TurnOffMessenger(__instance);
+        }
+
+        // The diplomacy panel, refreshed when the server's answer or pacts arrive.
+        private static void RememberDiplomacyPanel(object __instance) => RulerActions.OnDiplomacyPanelOpened(__instance);
+
+        private static void ForgetDiplomacyPanel(object __instance) => RulerActions.OnDiplomacyPanelClosed(__instance);
 
         private static void NoteChangeOnServer()
         {

@@ -100,7 +100,7 @@ namespace CoopDiplomacyPatch.Bridge
                     // Before the campaign map has come up the game may still be loading; the state
                     // comes again with the war exhaustion it asks for then.
                     if (!WarExhaustionSync.MapSeen) return;
-                    if (!DiplomacyManagers.Apply(state, quiet: !_applied, out var unknown))
+                    if (!DiplomacyManagers.Apply(state, quiet: !_applied, out var unknown, out var pactsChanged))
                     {
                         if (!_unsetLogged)
                         {
@@ -115,6 +115,8 @@ namespace CoopDiplomacyPatch.Bridge
                         Log.Info($"client: took over Diplomacy's pacts, expansionism and cooldowns from the server: {DiplomacyManagers.Describe(state)}");
                     Log.Detail($"client: took over {DiplomacyManagers.Describe(state)}");
                     _applied = true;
+                    // A pact's buttons in the open diplomacy panel follow the pacts.
+                    if (pactsChanged) RulerActions.RefreshDiplomacyPanel();
                 }, context: "CoopDiplomacyPatch: Diplomacy's state from the server");
             }
         }

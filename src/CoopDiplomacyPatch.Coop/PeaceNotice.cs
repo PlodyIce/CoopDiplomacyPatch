@@ -34,26 +34,46 @@ namespace CoopDiplomacyPatch.Bridge
                         : "{=cdp_peace_exhausted}{KINGDOM} is exhausted by the war and has had to make peace with {OTHER}.",
                     ("KINGDOM", making.Name), ("OTHER", other.Name)),
             };
-            if (peace.Gold > 0 || peace.Influence > 0)
-                lines.Add(Text("{=cdp_peace_cost}Making peace cost {KINGDOM} {GOLD} gold and {INFLUENCE} influence.",
-                    ("KINGDOM", making.Name), ("GOLD", peace.Gold), ("INFLUENCE", peace.Influence)));
-            if (peace.Reparations != 0)
-                lines.Add(Payment("{=cdp_peace_reparations}{PAYER} paid {RECEIVER} {GOLD} gold in war reparations.", making, other, peace.Reparations));
-            if (peace.DailyTribute != 0)
-                lines.Add(Payment("{=cdp_peace_tribute}{PAYER} pays {RECEIVER} a tribute of {GOLD} gold a day.", making, other, peace.DailyTribute));
-            var fiefs = (peace.FiefsReturned ?? new List<string>()).Select(Settlement.Find).Where(fief => fief != null).Select(fief => fief.Name.ToString()).ToList();
-            if (fiefs.Count > 0)
-                lines.Add(Text("{=cdp_peace_fiefs}{KINGDOM} has given back to {OTHER}: {FIEFS}.",
-                    ("KINGDOM", making.Name), ("OTHER", other.Name), ("FIEFS", string.Join(", ", fiefs))));
-            if (peace.KingdomMakingPeaceDestroyed)
-                lines.Add(Text("{=cdp_peace_destroyed}{KINGDOM} is no more.", ("KINGDOM", making.Name)));
-            if (peace.OtherKingdomDestroyed)
-                lines.Add(Text("{=cdp_peace_destroyed}{KINGDOM} is no more.", ("KINGDOM", other.Name)));
+            lines.AddRange(Terms(peace, making, other));
 
             var title = Text(player == making && !peace.IsTie ? "{=cdp_peace_title_forced}Forced Peace" : "{=cdp_peace_title}Peace");
             InformationManager.ShowInquiry(new InquiryData(title, string.Join("\n\n", lines), true, false,
                 GameTexts.FindText("str_ok").ToString(), null, null, null));
             return true;
+        }
+
+        /// <summary>
+        /// What a peace costs and gives, a line each: gold and influence, reparations, tribute, fiefs,
+        /// kingdoms that are no more. Told as done, or as it would be for a peace on offer.
+        /// </summary>
+        public static List<string> Terms(WarExhaustionPeace peace, Kingdom making, Kingdom other, bool offered = false)
+        {
+            var lines = new List<string>();
+            if (peace.Gold > 0 || peace.Influence > 0)
+                lines.Add(Text(offered
+                        ? "{=cdp_offer_cost}Peace would cost {KINGDOM} {GOLD} gold and {INFLUENCE} influence."
+                        : "{=cdp_peace_cost}Making peace cost {KINGDOM} {GOLD} gold and {INFLUENCE} influence.",
+                    ("KINGDOM", making.Name), ("GOLD", peace.Gold), ("INFLUENCE", peace.Influence)));
+            if (peace.Reparations != 0)
+                lines.Add(Payment(offered
+                    ? "{=cdp_offer_reparations}{PAYER} would pay {RECEIVER} {GOLD} gold in war reparations."
+                    : "{=cdp_peace_reparations}{PAYER} paid {RECEIVER} {GOLD} gold in war reparations.", making, other, peace.Reparations));
+            if (peace.DailyTribute != 0)
+                lines.Add(Payment(offered
+                    ? "{=cdp_offer_tribute}{PAYER} would pay {RECEIVER} a tribute of {GOLD} gold a day."
+                    : "{=cdp_peace_tribute}{PAYER} pays {RECEIVER} a tribute of {GOLD} gold a day.", making, other, peace.DailyTribute));
+            var fiefs = (peace.FiefsReturned ?? new List<string>()).Select(Settlement.Find).Where(fief => fief != null).Select(fief => fief.Name.ToString()).ToList();
+            if (fiefs.Count > 0)
+                lines.Add(Text(offered
+                        ? "{=cdp_offer_fiefs}{KINGDOM} would give back to {OTHER}: {FIEFS}."
+                        : "{=cdp_peace_fiefs}{KINGDOM} has given back to {OTHER}: {FIEFS}.",
+                    ("KINGDOM", making.Name), ("OTHER", other.Name), ("FIEFS", string.Join(", ", fiefs))));
+            var destroyed = offered ? "{=cdp_offer_destroyed}{KINGDOM} would be no more." : "{=cdp_peace_destroyed}{KINGDOM} is no more.";
+            if (peace.KingdomMakingPeaceDestroyed)
+                lines.Add(Text(destroyed, ("KINGDOM", making.Name)));
+            if (peace.OtherKingdomDestroyed)
+                lines.Add(Text(destroyed, ("KINGDOM", other.Name)));
+            return lines;
         }
 
         // A positive amount goes from the kingdom making peace to the other, a negative one back.
@@ -62,7 +82,8 @@ namespace CoopDiplomacyPatch.Bridge
 
         private static Kingdom Find(string stringId) => Kingdom.All.FirstOrDefault(kingdom => kingdom.StringId == stringId);
 
-        private static string Text(string text, params (string Name, object Value)[] variables)
+        /// <summary>A text of this patch with its variables, in the player's language where there is a translation.</summary>
+        internal static string Text(string text, params (string Name, object Value)[] variables)
         {
             var textObject = new TextObject(text);
             foreach (var (name, value) in variables)

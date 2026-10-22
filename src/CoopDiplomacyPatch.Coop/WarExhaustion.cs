@@ -18,7 +18,7 @@ namespace CoopDiplomacyPatch.Bridge
     internal static partial class WarExhaustion
     {
         private static readonly string[] PeaceArguments =
-            { "kingdomMakingPeace", "otherKingdom", "isATie", "diplomacyCost", "dailyPeaceTributeToPay", "fiefsToBeReturned", "shouldBeDestroyed" };
+            { "kingdomMakingPeace", "otherKingdom", "isATie", "skipPlayerPrompts", "diplomacyCost", "dailyPeaceTributeToPay", "fiefsToBeReturned", "shouldBeDestroyed" };
 
         // What DiplomacyPatches patches.
         public static MethodInfo AddUIElements { get; private set; }
@@ -120,6 +120,9 @@ namespace CoopDiplomacyPatch.Bridge
             _initializedEvent = TypeIn(diplomacy, "Diplomacy.Events.WarExhaustionInitializedEvent").GetConstructor(new[] { typeof(Kingdom), typeof(Kingdom) })
                 ?? throw Missing("WarExhaustionInitializedEvent(Kingdom, Kingdom)");
         }
+
+        /// <summary>One of ApplyPeaceInternal's arguments, by its name.</summary>
+        public static object PeaceArgument(object[] applyPeaceInternalArguments, string name) => applyPeaceInternalArguments[ArgumentIndex(name)];
 
         /// <summary>Diplomacy's peace without its questions, from ApplyPeaceInternal's arguments.</summary>
         public static void AcceptPeace(object[] applyPeaceInternalArguments) =>

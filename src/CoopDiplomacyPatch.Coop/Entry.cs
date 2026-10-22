@@ -14,9 +14,14 @@ namespace CoopDiplomacyPatch.Bridge
             Reflect.BindGame();
             WarExhaustion.Bind(diplomacy);
             DiplomacyManagers.Bind(diplomacy);
+            RulerActions.Bind(diplomacy);
+            DiplomacyOffers.Bind(diplomacy);
             DiplomacyPatches.Apply(new Harmony("coopdiplomacypatch"));
             WarExhaustionSync.Subscribe();
             DiplomacyStateSync.Subscribe();
+            RulerActions.Subscribe();
+            DiplomacyOffers.Subscribe();
+            ConsoleCommands.OfferPeace = DiplomacyOffers.OfferPeaceCommand;
             Log.Info($"started with {diplomacy.GetName().Name} and Coop {ModInformation.BuildVersion}");
             return Tick;
         }
@@ -26,6 +31,7 @@ namespace CoopDiplomacyPatch.Bridge
             CoopSession.Poll();
             WarExhaustionSync.Tick();
             DiplomacyStateSync.Tick();
+            DiplomacyOffers.Tick();
         }
     }
 }

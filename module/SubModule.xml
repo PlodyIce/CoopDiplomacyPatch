@@ -2,7 +2,7 @@
 <Module>
     <Name value="CoopDiplomacyPatch"/>
     <Id value="CoopDiplomacyPatch"/>
-    <Version value="v0.5.0"/>
+    <Version value="v0.6.0"/>
     <DefaultModule value="false"/>
     <ModuleCategory value="Singleplayer"/>
     <SingleplayerModule value="true"/>

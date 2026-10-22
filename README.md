@@ -25,16 +25,16 @@ Without this patch, war exhaustion does not work in Coop:
 On a dedicated server:
 
 - War exhaustion runs, without the map gauge.
-- Where Diplomacy would ask the player before a peace, the server makes it
-  at once, as between kingdoms of the AI: nobody can answer a dialog on a
-  server. In Coop the kingdoms of players are kingdoms of the AI to the
-  server anyway.
-- Diplomacy's AI forms no non-aggression pact with a kingdom ruled by a
-  player, which it would first ask in single player, and its corruption
-  neither sells a fief of a player's clan nor makes a player's clan buy one.
-  Diplomacy's daily decisions for clans leave players' clans out altogether:
-  it leaves the human player out of them, but in Coop a player's hero counts
-  as human only while it leads a party.
+- A peace or a non-aggression pact that Diplomacy offers the human player in
+  single player is offered to the ruler of a kingdom ruled by a player, in
+  that player's game, who accepts or declines it there. An offer to a ruler
+  who is not online, or who does not answer within two minutes, is declined.
+  A peace that war exhaustion forces is made at once and told to the players,
+  as in single player, where the player can only accept it.
+- Diplomacy's corruption neither sells a fief of a player's clan nor makes a
+  player's clan buy one. Diplomacy's daily decisions for clans leave players'
+  clans out altogether: it leaves the human player out of them, but in Coop a
+  player's hero counts as human only while it leads a party.
 - The server sends the war exhaustion of every war to all players whenever
   it changes, and to a player who joins. The same goes for Diplomacy's
   non-aggression pacts, the expansionism of kingdoms and its cooldowns.
@@ -47,6 +47,14 @@ In a player's game, during a Coop session:
 - Non-aggression pacts, expansionism and cooldowns are the server's. When
   kingdoms form a pact, the player reads it, as in single player; when one
   ends, Diplomacy says so.
+- Diplomacy's buttons ask the server, which carries them out for the player
+  as Diplomacy does in single player: Make Peace, Declare War, Break Alliance
+  and Form Pact for a kingdom's ruler, Return Fief and Grant Fief, Donate
+  Gold. The server checks Diplomacy's conditions against its own state and
+  tells the player why when one is not met. A peace or a pact with a kingdom
+  ruled by another player is offered to its ruler.
+- Messengers cannot be sent: a messenger opens a conversation with a hero,
+  which a player's game cannot hold with a hero the server runs.
 - The map gauge, the kingdom screen and the war report show the server's
   values, including the rows of the war report.
 - When a player opens the war report, the server sends the single events of
@@ -89,16 +97,22 @@ for Diplomacy, and on again when this patch is part of the set.
 
 - In the tooltips of the war report, the names of parties and kingdoms are in
   the server's language; the rest of each line is in the player's.
-- Diplomacy's own buttons for kingdom rulers, such as Make Peace or Declare
-  War, do not work in Coop, with or without this patch: they act in the
-  player's game, where Coop refuses changes to the campaign.
 - Rebel factions and civil wars run on the server only. A player's game shows
   the rebel factions as they were when the player joined.
 - Diplomacy does not ask a player who has taken a fief whether to keep it: the
   answer would change the fief's owner in the player's game, which Coop
   refuses.
-- Tested with one player at a time. Several players at once and rebel
-  kingdoms have not been tested yet.
+- Tested with one player at a time. Several players at once, offers between
+  kingdoms ruled by players, Return Fief, Grant Fief and rebel kingdoms have
+  not been tested yet.
+
+## Console
+
+On a server's console, with the game's cheats on,
+`coopdiplomacy.offer_peace <kingdom id> <other kingdom id>` makes the first
+kingdom offer the second peace, as Diplomacy's AI does, to try out an offer to
+a kingdom ruled by a player. The ids are the kingdoms' string ids, which
+`coop.debug.kingdom.list` shows.
 
 ## Logs
 

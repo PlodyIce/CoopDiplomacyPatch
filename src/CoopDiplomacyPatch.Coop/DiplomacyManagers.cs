@@ -52,9 +52,15 @@ namespace CoopDiplomacyPatch.Bridge
         private static FieldInfo _allianceFormed;
         private static FieldInfo _fiefReturned;
 
+        private static PropertyInfo _settings;
+
         /// <summary>Finds everything this part uses in Diplomacy, or fails naming what is missing.</summary>
         public static void Bind(Assembly diplomacy)
         {
+            // Diplomacy's options, kept by Mod Configuration Menu on a base class of its Settings.
+            _settings = TypeIn(diplomacy, "Diplomacy.Settings").GetProperty("Instance", BindingFlags.Public | BindingFlags.Static | BindingFlags.FlattenHierarchy)
+                ?? throw Missing("Settings.Instance");
+
             var agreementManager = TypeIn(diplomacy, "Diplomacy.DiplomaticAction.DiplomaticAgreementManager");
             _agreementManager = PropertyOf(agreementManager, "Instance");
             _agreements = FieldOf(agreementManager, "_agreements");
@@ -119,6 +125,9 @@ namespace CoopDiplomacyPatch.Bridge
             PactAcceptance = MethodOf(TypeIn(diplomacy, "Diplomacy.DiplomaticAction.NonAggressionPact.HasEnoughScoreCondition"), "ApplyCondition");
         }
 
+        /// <summary>One of Diplomacy's options, by name; null without options loaded.</summary>
+        public static object Setting(string name) => Member(_settings.GetValue(null), name);
+
         /// <summary>On the server: Diplomacy's state besides war exhaustion, or null before Diplomacy has set it up.</summary>
         public static DiplomacyState Read()
         {
@@ -160,9 +169,10 @@ namespace CoopDiplomacyPatch.Bridge
         /// announced unless <paramref name="quiet"/>. Returns false if Diplomacy has not set up its
         /// state in this game.
         /// </summary>
-        public static bool Apply(DiplomacyState state, bool quiet, out int unknown)
+        public static bool Apply(DiplomacyState state, bool quiet, out int unknown, out bool pactsChanged)
         {
             unknown = 0;
+            pactsChanged = false;
             var agreementManager = _agreementManager.GetValue(null);
             var expansionismManager = _expansionismManager.GetValue(null);
             var cooldownManager = _cooldownManager.GetValue(null);
@@ -194,13 +204,15 @@ namespace CoopDiplomacyPatch.Bridge
                 }
                 var pact = _pact.Invoke(new[] { Time(entry.Start), Time(entry.End), first, second });
                 _registerAgreement.Invoke(null, new[] { first, second, pact });
+                pactsChanged = true;
                 if (!quiet) AnnouncePact(first, second);
             }
             // Ended on the server: by an alliance, or a moment earlier there than here.
             foreach (var pair in known)
             {
-                if (!inForce.Contains(pair.Key) && !(bool)_isExpired.Invoke(pair.Value, null))
-                    _expire.Invoke(pair.Value, null);
+                if (inForce.Contains(pair.Key) || (bool)_isExpired.Invoke(pair.Value, null)) continue;
+                _expire.Invoke(pair.Value, null);
+                pactsChanged = true;
             }
 
             if (_expansionism.GetValue(expansionismManager) is IDictionary expansionism)
