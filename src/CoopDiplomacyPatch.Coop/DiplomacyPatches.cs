@@ -35,6 +35,8 @@ namespace CoopDiplomacyPatch.Bridge
                 Patch(harmony, method, postfix: nameof(NoteChangeOnServer));
 
             Patch(harmony, WarExhaustion.GetWarExhaustionBreakdown, postfix: nameof(ServerRowsInPlayersGame));
+            Patch(harmony, WarExhaustion.WarReportConstructor, postfix: nameof(FetchEventsInPlayersGame));
+            Patch(harmony, WarExhaustion.WarReportClosed, prefix: nameof(ForgetClosedWarReport));
         }
 
         private static void Patch(Harmony harmony, MethodBase original, string prefix = null, string postfix = null, string finalizer = null) =>
@@ -114,5 +116,14 @@ namespace CoopDiplomacyPatch.Bridge
             if (CoopSession.IsClient && __result is IList report)
                 WarExhaustion.ReplaceBreakdown(report, kingdom1, kingdom2);
         }
+
+        // Diplomacy shows the single events behind a row of the war report as its tooltip. In a
+        // player's game they come from the server, asked for when the report opens.
+        private static void FetchEventsInPlayersGame(object __instance, Kingdom opposingKingdom)
+        {
+            if (CoopSession.IsClient) WarExhaustionSync.OnWarReportOpened(__instance, opposingKingdom);
+        }
+
+        private static void ForgetClosedWarReport(object __instance) => WarExhaustionSync.OnWarReportClosed(__instance);
     }
 }

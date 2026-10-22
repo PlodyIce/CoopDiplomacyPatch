@@ -37,6 +37,9 @@ In a player's game, during a Coop session:
 - Diplomacy counts no war exhaustion of its own and forces no peace.
 - The map gauge, the kingdom screen and the war report show the server's
   values, including the rows of the war report.
+- When a player opens the war report, the server sends the single events of
+  that war: battles, raids, sieges, captured heroes, days of war. The rows
+  then have their tooltips, as in single player.
 - When war exhaustion ends a war of the player's kingdom, the player sees
   what it cost: gold and influence, war reparations, tribute, fiefs given
   back.
@@ -72,8 +75,8 @@ for Diplomacy, and on again when this patch is part of the set.
 
 ## Limits
 
-- The rows of the war report show no tooltip in a player's game. The lists
-  of single events behind them stay on the server.
+- In the tooltips of the war report, the names of parties and kingdoms are in
+  the server's language; the rest of each line is in the player's.
 - Diplomacy's own buttons for kingdom rulers, such as Make Peace or Declare
   War, do not work in Coop, with or without this patch: they act in the
   player's game, where Coop refuses changes to the campaign.

@@ -14,7 +14,7 @@ namespace CoopDiplomacyPatch.Bridge
     /// WarExhaustionManager, one record per war under a key made of the two kingdoms' ids,
     /// lower id first; "Faction 1" of a record is the kingdom with the lower id.
     /// </summary>
-    internal static class WarExhaustion
+    internal static partial class WarExhaustion
     {
         private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
 
@@ -102,6 +102,7 @@ namespace CoopDiplomacyPatch.Bridge
             _rowCount2 = PropertyOf(_row, "ValueFaction2");
             _rowExhaustion1 = PropertyOf(_row, "WarExhaustionValueFaction1");
             _rowExhaustion2 = PropertyOf(_row, "WarExhaustionValueFaction2");
+            BindEvents(diplomacy, manager);
 
             AddUIElements = MethodOf(TypeIn(diplomacy, "Diplomacy.CampaignBehaviors.UIBehavior"), "AddUIElements");
 
@@ -168,6 +169,7 @@ namespace CoopDiplomacyPatch.Bridge
             var scores = (IDictionary)_scores.GetValue(manager);
             var rates = (IDictionary)_rates.GetValue(manager);
             if (scores == null || scores.Count == 0) return pairs;
+            var events = (IDictionary)_eventRecords.GetValue(manager);
 
             var all = Kingdom.All;
             for (var i = 0; i < all.Count; i++)
@@ -188,6 +190,7 @@ namespace CoopDiplomacyPatch.Bridge
                         Victor = Convert.ToInt32(_victor.GetValue(score)),
                         QuestState = Convert.ToInt32(_questState.GetValue(score)),
                         Breakdown = ReadBreakdown(manager, first, second),
+                        EventsVersion = EventsVersion(events?[key] as IList),
                     };
                     if (rates != null && rates.Contains(key))
                     {
@@ -253,6 +256,7 @@ namespace CoopDiplomacyPatch.Bridge
             scores.Clear();
             rates.Clear();
             Breakdowns.Clear();
+            ServerEvents.Clear();
             var applied = 0;
             foreach (var pair in pairs)
             {
@@ -274,8 +278,12 @@ namespace CoopDiplomacyPatch.Bridge
                     rates[key] = reversed ? Record(pair.Rate2, pair.Rate1, 0, 0) : Record(pair.Rate1, pair.Rate2, 0, 0);
                 if (pair.Breakdown != null)
                     Breakdowns[PairKey(pair.Kingdom1, pair.Kingdom2)] = (pair.Kingdom1, pair.Breakdown);
+                ServerEvents[PairKey(pair.Kingdom1, pair.Kingdom2)] = pair.EventsVersion;
                 applied++;
             }
+            // Diplomacy drops the events of a war that ended here as well.
+            foreach (var ended in FetchedEvents.Keys.Where(key => !ServerEvents.ContainsKey(key)).ToList())
+                FetchedEvents.Remove(ended);
             RefreshMapGauge();
             return applied;
         }
@@ -283,19 +291,20 @@ namespace CoopDiplomacyPatch.Bridge
         /// <summary>
         /// Puts the server's rows into the war report Diplomacy has just built for two kingdoms, in
         /// a player's game. Diplomacy builds them from the events it recorded, which in a player's
-        /// game stopped when the player joined. Without rows from the server it is left as it is.
+        /// game stopped when the player joined, unless the server's current events were fetched for
+        /// the report; then they are left, with their tooltips. Without rows from the server as well.
         /// </summary>
         public static void ReplaceBreakdown(IList report, Kingdom kingdom1, Kingdom kingdom2)
         {
-            if (kingdom1 == null || kingdom2 == null
-                || !Breakdowns.TryGetValue(PairKey(kingdom1.StringId, kingdom2.StringId), out var synced))
+            if (kingdom1 == null || kingdom2 == null) return;
+            var pairKey = PairKey(kingdom1.StringId, kingdom2.StringId);
+            if (HasCurrentEvents(pairKey) || !Breakdowns.TryGetValue(pairKey, out var synced))
                 return;
             var swap = synced.Kingdom1 != kingdom1.StringId;
             report.Clear();
             foreach (var entry in synced.Rows)
             {
-                // The rows go without their lists of single events, which stay on the server;
-                // Diplomacy shows no tooltip then.
+                // The rows go without their lists of single events; Diplomacy shows no tooltip then.
                 var row = Activator.CreateInstance(_row);
                 _rowType.SetValue(row, Enum.ToObject(_rowKind, entry.Type));
                 _rowCount1.SetValue(row, swap ? entry.Count2 : entry.Count1);
@@ -306,7 +315,12 @@ namespace CoopDiplomacyPatch.Bridge
             }
         }
 
-        public static void Forget() => Breakdowns.Clear();
+        public static void Forget()
+        {
+            Breakdowns.Clear();
+            ServerEvents.Clear();
+            FetchedEvents.Clear();
+        }
 
         // Diplomacy's map gauge rebuilds itself when it hears of a war of the player's kingdom
         // being set up, and not otherwise.
@@ -328,7 +342,8 @@ namespace CoopDiplomacyPatch.Bridge
             return key;
         }
 
-        private static string PairKey(string a, string b) => string.CompareOrdinal(a, b) <= 0 ? a + "|" + b : b + "|" + a;
+        /// <summary>The same key for two kingdoms in either order, from their string ids.</summary>
+        internal static string PairKey(string a, string b) => string.CompareOrdinal(a, b) <= 0 ? a + "|" + b : b + "|" + a;
 
         private static object Record(float value1, float value2, int victor, int questState) =>
             _record.Invoke(new[] { value1, value2, Enum.ToObject(_victorType, victor), Enum.ToObject(_questStateType, questState), (object)false });

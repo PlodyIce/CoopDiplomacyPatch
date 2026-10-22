@@ -7,6 +7,7 @@ using LiteNetLib;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.GameState;
 using TaleWorlds.Core;
+using TaleWorlds.Library;
 
 namespace CoopDiplomacyPatch.Bridge
 {
@@ -14,7 +15,8 @@ namespace CoopDiplomacyPatch.Bridge
     /// The server sends its war exhaustion to every player whenever it changes, and to a player
     /// who asks for it. A player asks once the campaign map is up, and again every few seconds
     /// until the answer has arrived. A peace that war exhaustion forced is told to all players;
-    /// those of the two kingdoms see it.
+    /// those of the two kingdoms see it. The single events of a war, the war report's tooltips,
+    /// go only to a player who opens the report.
     /// </summary>
     internal static class WarExhaustionSync
     {
@@ -35,10 +37,16 @@ namespace CoopDiplomacyPatch.Bridge
         private static int _nextRequest;
         private static bool _offLogged;
 
+        // The war report open in a player's game, and the PairKey of its war.
+        private static WeakReference _warReport;
+        private static string _warReportPair;
+
         public static void Subscribe()
         {
             MessageBroker.Instance.Subscribe<WarExhaustionRequest>(Handlers.OnRequest);
             MessageBroker.Instance.Subscribe<WarExhaustionState>(Handlers.OnState);
+            MessageBroker.Instance.Subscribe<WarExhaustionEventsRequest>(Handlers.OnEventsRequest);
+            MessageBroker.Instance.Subscribe<WarExhaustionEvents>(Handlers.OnEvents);
             MessageBroker.Instance.Subscribe<WarExhaustionPeace>(Handlers.OnPeace);
         }
 
@@ -64,7 +72,30 @@ namespace CoopDiplomacyPatch.Bridge
             _changed = false;
             _mapSeen = false;
             _received = false;
+            _warReport = null;
             WarExhaustion.Forget();
+        }
+
+        /// <summary>
+        /// In a player's game, when Diplomacy has opened the war report: unless this game has the
+        /// server's current events of the war, it asks for them and refreshes the report once they
+        /// are here. Until then the report shows the server's rows without tooltips.
+        /// </summary>
+        public static void OnWarReportOpened(object report, Kingdom opposingKingdom)
+        {
+            var kingdom = Clan.PlayerClan?.Kingdom;
+            var network = CoopSession.Network;
+            if (!CoopSession.IsClient || network == null || kingdom == null || opposingKingdom == null) return;
+            _warReport = new WeakReference(report);
+            _warReportPair = WarExhaustion.PairKey(kingdom.StringId, opposingKingdom.StringId);
+            if (WarExhaustion.HasCurrentEvents(kingdom, opposingKingdom)) return;
+            network.SendAll(new WarExhaustionEventsRequest { Protocol = MessageTypes.Protocol, Kingdom1 = kingdom.StringId, Kingdom2 = opposingKingdom.StringId });
+            Log.Info($"client: asked the server for the events of the war of {kingdom.StringId} and {opposingKingdom.StringId}, for the war report");
+        }
+
+        public static void OnWarReportClosed(object report)
+        {
+            if (ReferenceEquals(_warReport?.Target, report)) _warReport = null;
         }
 
         public static void Tick()
@@ -175,6 +206,41 @@ namespace CoopDiplomacyPatch.Bridge
                     Log.Detail($"client: took over {Describe(pairs)}");
                     _received = true;
                 }, context: "CoopDiplomacyPatch: war exhaustion from the server");
+            }
+
+            public void OnEventsRequest(MessagePayload<WarExhaustionEventsRequest> payload)
+            {
+                if (!CoopSession.IsServer || !(payload.Who is NetPeer peer) || payload.What == null) return;
+                var request = payload.What;
+                GameThread.RunSafe(() =>
+                {
+                    var network = CoopSession.Network;
+                    if (network == null || Campaign.Current == null) return;
+                    var reply = WarExhaustion.ReadEvents(request.Kingdom1, request.Kingdom2);
+                    network.Send(peer, reply);
+                    Log.Info(reply.HasEvents
+                        ? $"server: sent {reply.Events.Count} events of the war of {reply.Kingdom1} and {reply.Kingdom2} to player {peer.Id}"
+                        : $"server: player {peer.Id} asked for the events of the war of {request.Kingdom1} and {request.Kingdom2}; Diplomacy keeps none for it");
+                }, context: "CoopDiplomacyPatch: war events request");
+            }
+
+            public void OnEvents(MessagePayload<WarExhaustionEvents> payload)
+            {
+                if (!CoopSession.IsClient || payload.What == null) return;
+                var reply = payload.What;
+                GameThread.RunSafe(() =>
+                {
+                    if (!_mapSeen) return;
+                    if (!WarExhaustion.ApplyEvents(reply, out var pairKey))
+                    {
+                        if (!reply.HasEvents)
+                            Log.Info($"client: the server keeps no events of the war of {reply.Kingdom1} and {reply.Kingdom2}, so the war report has no tooltips");
+                        return;
+                    }
+                    Log.Info($"client: took over {reply.Events?.Count ?? 0} events of the war of {reply.Kingdom1} and {reply.Kingdom2}");
+                    if (pairKey == _warReportPair && _warReport?.Target is ViewModel report)
+                        report.RefreshValues();
+                }, context: "CoopDiplomacyPatch: war events from the server");
             }
 
             public void OnPeace(MessagePayload<WarExhaustionPeace> payload)
