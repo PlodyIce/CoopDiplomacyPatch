@@ -41,6 +41,9 @@ namespace CoopDiplomacyPatch.Bridge
         private static WeakReference _warReport;
         private static string _warReportPair;
 
+        /// <summary>In a player's game: whether the campaign map has come up in this session.</summary>
+        internal static bool MapSeen => _mapSeen;
+
         public static void Subscribe()
         {
             MessageBroker.Instance.Subscribe<WarExhaustionRequest>(Handlers.OnRequest);
@@ -171,6 +174,7 @@ namespace CoopDiplomacyPatch.Bridge
                     var state = Snapshot();
                     network.Send(peer, state);
                     Log.Info($"server: sent war exhaustion of {state.Pairs.Count} wars to player {peer.Id} on request");
+                    DiplomacyStateSync.SendTo(peer);
                 }, context: "CoopDiplomacyPatch: war exhaustion request");
             }
 

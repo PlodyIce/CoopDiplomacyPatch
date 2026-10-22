@@ -6,6 +6,7 @@ using System.Reflection;
 using CoopDiplomacyPatch.Messages;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Settlements;
+using static CoopDiplomacyPatch.Bridge.Reflect;
 
 namespace CoopDiplomacyPatch.Bridge
 {
@@ -16,8 +17,6 @@ namespace CoopDiplomacyPatch.Bridge
     /// </summary>
     internal static partial class WarExhaustion
     {
-        private const BindingFlags Any = BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.Static | BindingFlags.Instance;
-
         private static readonly string[] PeaceArguments =
             { "kingdomMakingPeace", "otherKingdom", "isATie", "diplomacyCost", "dailyPeaceTributeToPay", "fiefsToBeReturned", "shouldBeDestroyed" };
 
@@ -352,27 +351,5 @@ namespace CoopDiplomacyPatch.Bridge
 
         private static int ArgumentIndex(string name) =>
             _applyPeaceArguments.TryGetValue(name, out var index) ? index : throw Missing($"ApplyPeaceInternal argument '{name}'");
-
-        // A property or field of whatever Diplomacy passed, read by name.
-        private static object Member(object target, string name)
-        {
-            if (target == null) return null;
-            var type = target.GetType();
-            var property = type.GetProperty(name, Any);
-            if (property != null) return property.GetValue(target);
-            return type.GetField(name, Any)?.GetValue(target);
-        }
-
-        private static float Number(object value) => value == null ? 0f : Convert.ToSingle(value);
-
-        private static Type TypeIn(Assembly assembly, string name) => assembly.GetType(name, throwOnError: false) ?? throw Missing(name);
-
-        private static PropertyInfo PropertyOf(Type type, string name) => type.GetProperty(name, Any) ?? throw Missing($"{type.Name}.{name}");
-
-        private static FieldInfo FieldOf(Type type, string name) => type.GetField(name, Any) ?? throw Missing($"{type.Name}.{name}");
-
-        private static MethodInfo MethodOf(Type type, string name) => type.GetMethod(name, Any) ?? throw Missing($"{type.Name}.{name}");
-
-        private static Exception Missing(string what) => new MissingMemberException($"Diplomacy has no {what}; this patch does not fit the installed version of Diplomacy");
     }
 }

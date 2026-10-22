@@ -8,6 +8,7 @@ using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.Actions;
 using TaleWorlds.CampaignSystem.Settlements;
 using TaleWorlds.Localization;
+using static CoopDiplomacyPatch.Bridge.Reflect;
 
 namespace CoopDiplomacyPatch.Bridge
 {
@@ -27,8 +28,6 @@ namespace CoopDiplomacyPatch.Bridge
         private static FieldInfo _eventRecords;
         private static Type _eventRecordList;
         private static Type _dailyRecord;
-        private static PropertyInfo _numTicks;
-        private static ConstructorInfo _campaignTime;
 
         private static readonly Dictionary<WarExhaustionEventKind, ConstructorInfo> RecordConstructors =
             new Dictionary<WarExhaustionEventKind, ConstructorInfo>();
@@ -46,8 +45,6 @@ namespace CoopDiplomacyPatch.Bridge
         {
             _eventRecords = FieldOf(manager, "_warExhaustionEventRecords");
             _eventRecordList = typeof(List<>).MakeGenericType(TypeIn(diplomacy, "Diplomacy.WarExhaustion.EventRecords.WarExhaustionEventRecord"));
-            _numTicks = typeof(CampaignTime).GetProperty("NumTicks", Any) ?? throw MissingInGame("CampaignTime.NumTicks");
-            _campaignTime = typeof(CampaignTime).GetConstructor(Any, null, new[] { typeof(long) }, null) ?? throw MissingInGame("CampaignTime(long)");
 
             var time = typeof(CampaignTime);
             var text = typeof(TextObject);
@@ -366,10 +363,6 @@ namespace CoopDiplomacyPatch.Bridge
             }
         }
 
-        private static long Ticks(object time) => time is CampaignTime ? (long)_numTicks.GetValue(time) : 0L;
-
-        private static object Time(long ticks) => _campaignTime.Invoke(new object[] { ticks });
-
         private static string Text(object text) => (text as TextObject)?.ToString();
 
         // The server's text, shown as it is.
@@ -387,7 +380,5 @@ namespace CoopDiplomacyPatch.Bridge
             _eventsFailureLogged = true;
             Log.Warn(message);
         }
-
-        private static Exception MissingInGame(string what) => new MissingMemberException($"The game has no {what}; this patch does not fit the installed version of the game");
     }
 }

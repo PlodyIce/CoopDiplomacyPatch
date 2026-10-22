@@ -11,9 +11,12 @@ namespace CoopDiplomacyPatch.Bridge
         /// <summary>Binds to Diplomacy, patches it and listens for messages; returns what to run every frame.</summary>
         public static Action Start(Assembly diplomacy)
         {
+            Reflect.BindGame();
             WarExhaustion.Bind(diplomacy);
+            DiplomacyManagers.Bind(diplomacy);
             DiplomacyPatches.Apply(new Harmony("coopdiplomacypatch"));
             WarExhaustionSync.Subscribe();
+            DiplomacyStateSync.Subscribe();
             Log.Info($"started with {diplomacy.GetName().Name} and Coop {ModInformation.BuildVersion}");
             return Tick;
         }
@@ -22,6 +25,7 @@ namespace CoopDiplomacyPatch.Bridge
         {
             CoopSession.Poll();
             WarExhaustionSync.Tick();
+            DiplomacyStateSync.Tick();
         }
     }
 }

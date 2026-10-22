@@ -5,19 +5,23 @@ using System.Reflection;
 using System.Runtime.ExceptionServices;
 using HarmonyLib;
 using TaleWorlds.CampaignSystem;
+using TaleWorlds.CampaignSystem.BarterSystem.Barterables;
 
 namespace CoopDiplomacyPatch.Bridge
 {
     /// <summary>
-    /// What changes in Diplomacy. On a dedicated server: no map gauge, and no peace that waits for
-    /// an answer. In a player's game during a Coop session: no war exhaustion of its own, since the
-    /// server's is the one that counts. Anywhere else Diplomacy runs unchanged.
+    /// What changes in Diplomacy. On a dedicated server: no map gauge, no peace that waits for an
+    /// answer, and none of its daily decisions for a player's clan or kingdom. In a player's game
+    /// during a Coop session: no war exhaustion, pacts, expansionism, cooldowns or civil wars of its
+    /// own, since the server's are the ones that count. Anywhere else Diplomacy runs unchanged.
     /// </summary>
     internal static class DiplomacyPatches
     {
         private static readonly HashSet<string> SkippedLogged = new HashSet<string>();
         private static bool _gaugeLogged;
         private static bool _peaceLogged;
+        private static bool _fiefSaleLogged;
+        private static bool _pactLogged;
 
         // Above zero while Diplomacy checks, once a day, which wars war exhaustion ends.
         private static int _exhaustionPeaceCheck;
@@ -37,6 +41,14 @@ namespace CoopDiplomacyPatch.Bridge
             Patch(harmony, WarExhaustion.GetWarExhaustionBreakdown, postfix: nameof(ServerRowsInPlayersGame));
             Patch(harmony, WarExhaustion.WarReportConstructor, postfix: nameof(FetchEventsInPlayersGame));
             Patch(harmony, WarExhaustion.WarReportClosed, prefix: nameof(ForgetClosedWarReport));
+
+            foreach (var method in DiplomacyManagers.ServerOnly)
+                Patch(harmony, method, prefix: nameof(SkipInPlayersGame));
+            foreach (var method in DiplomacyManagers.ClanDecisions)
+                Patch(harmony, method, prefix: nameof(NoDecisionsForPlayersClans));
+            Patch(harmony, DiplomacyManagers.EnsureRuler, prefix: nameof(NoThroneRepairInPlayersGame));
+            Patch(harmony, DiplomacyManagers.FindFiefBuyer, postfix: nameof(NoFiefSaleToPlayersOnServer));
+            Patch(harmony, DiplomacyManagers.PactAcceptance, postfix: nameof(NoPactWithPlayersOnServer));
         }
 
         private static void Patch(Harmony harmony, MethodBase original, string prefix = null, string postfix = null, string finalizer = null) =>
@@ -97,12 +109,61 @@ namespace CoopDiplomacyPatch.Bridge
 
         // In a player's game, Diplomacy would count war exhaustion from what that game sees, which
         // in Coop is not every battle, and force a peace there that Coop refuses, every day again.
+        // Likewise it would end civil wars, move clans and count expansionism on its own there.
         private static bool SkipInPlayersGame(MethodBase __originalMethod)
         {
             if (!CoopSession.IsClient) return true;
-            if (SkippedLogged.Add(__originalMethod.Name))
-                Log.Info($"client: Diplomacy's {__originalMethod.Name} skipped, war exhaustion comes from the server");
+            var name = __originalMethod.DeclaringType?.Name + "." + __originalMethod.Name;
+            if (SkippedLogged.Add(name))
+                Log.Info($"client: Diplomacy's {name} skipped, the server runs it");
             return false;
+        }
+
+        // Once a day Diplomacy decides for each clan whether its kingdom proposes a pact, whether it
+        // joins or starts a rebel faction, whether it sells a fief for its corruption. That is the
+        // server's to decide, and never for a player's clan: Diplomacy leaves the human player out,
+        // but in Coop a player's hero counts as human only while it leads a party.
+        private static bool NoDecisionsForPlayersClans(Clan clan, MethodBase __originalMethod)
+        {
+            if (CoopSession.IsClient) return SkipInPlayersGame(__originalMethod);
+            return !(CoopSession.IsServer && CoopSession.IsPlayer(clan?.Leader));
+        }
+
+        // Diplomacy gives a kingdom without a living ruler a new one, checking every hour among other
+        // times. In a player's game that would crown a clan there alone; the server does it.
+        private static bool NoThroneRepairInPlayersGame(Kingdom kingdom, ref bool __result, MethodBase __originalMethod)
+        {
+            if (!CoopSession.IsClient) return true;
+            __result = kingdom != null && !kingdom.IsEliminated && kingdom.Leader != null && kingdom.Leader.IsAlive;
+            return SkipInPlayersGame(__originalMethod);
+        }
+
+        // Diplomacy's corruption sells a fief of a clan that holds too many to the clan of the same
+        // kingdom offering the most gold, which pays at once; the human player never buys. On a
+        // server a player's clan would, without being asked, so the fief stays unsold then.
+        private static void NoFiefSaleToPlayersOnServer(ref FiefBarterable __result, ref Clan otherClan)
+        {
+            if (!CoopSession.IsServer || !CoopSession.IsPlayer(otherClan?.Leader)) return;
+            if (!_fiefSaleLogged)
+            {
+                _fiefSaleLogged = true;
+                Log.Info($"server: Diplomacy's corruption would have sold a fief to {otherClan.StringId}, a player's clan; it sells none to players");
+            }
+            __result = null;
+            otherClan = null;
+        }
+
+        // Diplomacy asks the human player before the AI makes a pact with the player's kingdom. On a
+        // server nobody can be asked, so a kingdom ruled by a player takes no pact from the AI.
+        private static void NoPactWithPlayersOnServer(Kingdom otherKingdom, ref bool __result)
+        {
+            if (!__result || !CoopSession.IsServer || !CoopSession.IsPlayer(otherKingdom?.Leader)) return;
+            if (!_pactLogged)
+            {
+                _pactLogged = true;
+                Log.Info($"server: the AI considered a non-aggression pact with {otherKingdom.StringId}, ruled by a player; it makes none with players' kingdoms");
+            }
+            __result = false;
         }
 
         private static void NoteChangeOnServer()
