@@ -27,8 +27,11 @@ On a dedicated server:
 - War exhaustion runs, without the map gauge.
 - A peace or a non-aggression pact that Diplomacy offers the human player in
   single player is offered to the ruler of a kingdom ruled by a player, in
-  that player's game, who accepts or declines it there. An offer to a ruler
-  who is not online, or who does not answer within two minutes, is declined.
+  that player's game, who accepts or declines it there, within two minutes
+  of its window opening. An offer to a ruler who is not online, who does not
+  answer in time, or whose window has not opened after 15 minutes is
+  declined. An offer that events have overtaken, such as a peace for a war
+  that has ended, is withdrawn.
   A peace that war exhaustion forces is made at once and told to the players,
   as in single player, where the player can only accept it.
 - Diplomacy's corruption neither sells a fief of a player's clan nor makes a
@@ -53,6 +56,11 @@ In a player's game, during a Coop session:
   Gold. The server checks Diplomacy's conditions against its own state and
   tells the player why when one is not met. A peace or a pact with a kingdom
   ruled by another player is offered to its ruler.
+- An offer to the player's kingdom waits while the player fights: in a battle
+  or a siege, a hideout, a tournament or a duel. Its window opens once the
+  fight is over, and not behind another window. A bar shows the time left to
+  answer; when it runs out, the window closes itself and the offer counts as
+  declined.
 - Messengers cannot be sent: a messenger opens a conversation with a hero,
   which a player's game cannot hold with a hero the server runs.
 - The map gauge, the kingdom screen and the war report show the server's

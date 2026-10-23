@@ -91,9 +91,37 @@ namespace CoopDiplomacyPatch.Messages
         [ProtoMember(7)]
         public int Days { get; set; }
 
-        /// <summary>How long the server waits for the answer before it takes it for a no.</summary>
+        /// <summary>How long the ruler has to answer once the window is open, before the server takes it for a no.</summary>
         [ProtoMember(8)]
         public int Seconds { get; set; }
+    }
+
+    /// <summary>
+    /// The window of a <see cref="DiplomacyOffer"/> has opened in the ruler's game, which holds it
+    /// back during a fight: the time to answer starts.
+    /// </summary>
+    [ProtoContract(SkipConstructor = true)]
+    public sealed class DiplomacyOfferShown : IEvent
+    {
+        [ProtoMember(1)]
+        public int Protocol { get; set; }
+
+        [ProtoMember(2)]
+        public int OfferId { get; set; }
+    }
+
+    /// <summary>
+    /// The server has closed a <see cref="DiplomacyOffer"/> without the ruler's answer: its window
+    /// goes, or never opens.
+    /// </summary>
+    [ProtoContract(SkipConstructor = true)]
+    public sealed class DiplomacyOfferClosed : IServerToClientCommand
+    {
+        [ProtoMember(1)]
+        public int Protocol { get; set; }
+
+        [ProtoMember(2)]
+        public int OfferId { get; set; }
     }
 
     /// <summary>A ruler's answer to a <see cref="DiplomacyOffer"/>.</summary>

@@ -264,7 +264,7 @@ namespace CoopDiplomacyPatch.Messages
 
     internal static class MessageTypes
     {
-        public const int Protocol = 5;
+        public const int Protocol = 6;
 
         public static readonly Type[] All =
         {
@@ -273,6 +273,7 @@ namespace CoopDiplomacyPatch.Messages
             typeof(WarExhaustionEventEntry), typeof(WarExhaustionPeace),
             typeof(DiplomacyState), typeof(DiplomacyPactEntry), typeof(DiplomacyValueEntry), typeof(DiplomacyTimeEntry),
             typeof(DiplomacyActionRequest), typeof(DiplomacyActionResult), typeof(DiplomacyOffer), typeof(DiplomacyOfferAnswer),
+            typeof(DiplomacyOfferShown), typeof(DiplomacyOfferClosed),
         };
     }
 }
