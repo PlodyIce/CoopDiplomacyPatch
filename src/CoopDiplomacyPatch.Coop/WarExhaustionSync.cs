@@ -254,8 +254,8 @@ namespace CoopDiplomacyPatch.Bridge
                 GameThread.RunSafe(() =>
                 {
                     if (!_mapSeen) return;
-                    var shown = PeaceNotice.ShowIfConcerned(peace);
-                    Log.Info($"client: war exhaustion made {peace.KingdomMakingPeace} make peace with {peace.OtherKingdom}" + (shown ? "; shown to the player" : string.Empty));
+                    var concerned = PeaceNotice.ShowIfConcerned(peace);
+                    Log.Info($"client: war exhaustion made {peace.KingdomMakingPeace} make peace with {peace.OtherKingdom}" + (concerned ? "; the player is told" : string.Empty));
                 }, context: "CoopDiplomacyPatch: peace from war exhaustion");
             }
         }

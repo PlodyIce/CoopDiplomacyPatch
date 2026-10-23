@@ -18,7 +18,10 @@ namespace CoopDiplomacyPatch.Bridge
     /// </summary>
     internal static class PeaceNotice
     {
-        /// <summary>Shows the peace to a player of one of the two kingdoms; returns whether it did.</summary>
+        /// <summary>
+        /// Shows the peace to a player of one of the two kingdoms, at a calm moment; returns whether
+        /// the player is concerned.
+        /// </summary>
         public static bool ShowIfConcerned(WarExhaustionPeace peace)
         {
             var player = Clan.PlayerClan?.Kingdom;
@@ -37,8 +40,9 @@ namespace CoopDiplomacyPatch.Bridge
             lines.AddRange(Terms(peace, making, other));
 
             var title = Text(player == making && !peace.IsTie ? "{=cdp_peace_title_forced}Forced Peace" : "{=cdp_peace_title}Peace");
-            InformationManager.ShowInquiry(new InquiryData(title, string.Join("\n\n", lines), true, false,
-                GameTexts.FindText("str_ok").ToString(), null, null, null));
+            Notices.Show($"the peace of {peace.KingdomMakingPeace} and {peace.OtherKingdom}", () =>
+                InformationManager.ShowInquiry(new InquiryData(title, string.Join("\n\n", lines), true, false,
+                    GameTexts.FindText("str_ok").ToString(), null, null, null)));
             return true;
         }
 

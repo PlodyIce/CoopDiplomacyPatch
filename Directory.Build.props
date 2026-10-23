@@ -23,7 +23,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Deterministic>true</Deterministic>
     <DebugType>portable</DebugType>
-    <Version>0.6.1</Version>
+    <Version>0.7.0</Version>
     <Company>PlodyIce</Company>
     <Product>CoopDiplomacyPatch</Product>
     <Copyright>Copyright (c) 2026 PlodyIce</Copyright>

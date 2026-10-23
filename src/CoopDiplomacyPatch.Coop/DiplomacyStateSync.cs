@@ -12,9 +12,10 @@ using TaleWorlds.CampaignSystem;
 namespace CoopDiplomacyPatch.Bridge
 {
     /// <summary>
-    /// The server sends what Diplomacy keeps besides war exhaustion, its pacts, expansionism and
-    /// cooldowns, to every player whenever it has changed, and to a player who joins, along with the
-    /// war exhaustion. It looks once a second: those change rarely, and in many places of Diplomacy.
+    /// The server sends what Diplomacy keeps besides war exhaustion, its pacts, expansionism,
+    /// cooldowns and rebel factions, to every player whenever it has changed, and to a player who
+    /// joins, along with the war exhaustion. It looks once a second: those change rarely, and in many
+    /// places of Diplomacy.
     /// </summary>
     internal static class DiplomacyStateSync
     {
@@ -85,6 +86,7 @@ namespace CoopDiplomacyPatch.Bridge
                 foreach (var time in (times ?? new List<DiplomacyTimeEntry>()).OrderBy(time => time.Key, StringComparer.Ordinal))
                     text.Append(time.Key).Append('=').Append(time.Time).Append(';');
             }
+            text.Append('|').Append(RebelFactions.Fingerprint(state));
             return text.ToString();
         }
 
@@ -100,7 +102,7 @@ namespace CoopDiplomacyPatch.Bridge
                     // Before the campaign map has come up the game may still be loading; the state
                     // comes again with the war exhaustion it asks for then.
                     if (!WarExhaustionSync.MapSeen) return;
-                    if (!DiplomacyManagers.Apply(state, quiet: !_applied, out var unknown, out var pactsChanged))
+                    if (!DiplomacyManagers.Apply(state, quiet: !_applied, out var unknown, out var pactsChanged, out var factionsChanged))
                     {
                         if (!_unsetLogged)
                         {
@@ -113,10 +115,13 @@ namespace CoopDiplomacyPatch.Bridge
                         Log.Warn($"client: Diplomacy's state from the server names {unknown} kingdoms, factions or settlements this game does not have");
                     if (!_applied)
                         Log.Info($"client: took over Diplomacy's pacts, expansionism and cooldowns from the server: {DiplomacyManagers.Describe(state)}");
+                    else if (factionsChanged)
+                        Log.Info($"client: took over the server's {RebelFactions.Describe(state)}");
                     Log.Detail($"client: took over {DiplomacyManagers.Describe(state)}");
                     _applied = true;
-                    // A pact's buttons in the open diplomacy panel follow the pacts.
-                    if (pactsChanged) RulerActions.RefreshDiplomacyPanel();
+                    // A pact's buttons in the open diplomacy panel follow the pacts, and the kingdoms
+                    // listed there whether they are rebels.
+                    if (pactsChanged || factionsChanged) RulerActions.RefreshDiplomacyPanel();
                 }, context: "CoopDiplomacyPatch: Diplomacy's state from the server");
             }
         }

@@ -38,29 +38,39 @@ On a dedicated server:
   player's clan buy one. Diplomacy's daily decisions for clans leave players'
   clans out altogether: it leaves the human player out of them, but in Coop a
   player's hero counts as human only while it leads a party.
+- Civil wars run as in single player, and every player is told of each step
+  that Diplomacy tells the human player: a rebellion breaking out, a
+  rebellion crushed, a secession or an abdication that has won, an
+  abdication faction disbanding under a new ruler. A new rebel faction is
+  told to the players of its kingdom.
 - The server sends the war exhaustion of every war to all players whenever
   it changes, and to a player who joins. The same goes for Diplomacy's
-  non-aggression pacts, the expansionism of kingdoms and its cooldowns.
+  non-aggression pacts, the expansionism of kingdoms, its cooldowns and its
+  rebel factions.
 
 In a player's game, during a Coop session:
 
 - Diplomacy runs none of its own logic that changes the campaign: no war
   exhaustion, expansionism, civil wars or new rulers for a kingdom left
   without one. It forces no peace.
-- Non-aggression pacts, expansionism and cooldowns are the server's. When
-  kingdoms form a pact, the player reads it, as in single player; when one
-  ends, Diplomacy says so.
+- Non-aggression pacts, expansionism, cooldowns and rebel factions are the
+  server's. When kingdoms form a pact, the player reads it, as in single
+  player; when one ends, Diplomacy says so. Rebel kingdoms are left out of
+  the diplomacy screen, as in single player, and Diplomacy's faction screen
+  shows the server's factions, read only.
 - Diplomacy's buttons ask the server, which carries them out for the player
   as Diplomacy does in single player: Make Peace, Declare War, Break Alliance
   and Form Pact for a kingdom's ruler, Return Fief and Grant Fief, Donate
   Gold. The server checks Diplomacy's conditions against its own state and
   tells the player why when one is not met. A peace or a pact with a kingdom
   ruled by another player is offered to its ruler.
-- An offer to the player's kingdom waits while the player fights: in a battle
-  or a siege, a hideout, a tournament or a duel. Its window opens once the
-  fight is over, and not behind another window. A bar shows the time left to
-  answer; when it runs out, the window closes itself and the offer counts as
-  declined.
+- The patch's windows wait while the player fights: in a battle or a siege,
+  a hideout, a tournament or a duel. An offer, a forced peace or a step of a
+  civil war opens once the fight is over, and not behind another window. An
+  offer's window has a bar for the time left to answer; when it runs out, the
+  window closes itself and the offer counts as declined.
+- After a step of a civil war, the banners on the map are redrawn once the
+  clans' new colours have arrived.
 - Messengers cannot be sent: a messenger opens a conversation with a hero,
   which a player's game cannot hold with a hero the server runs.
 - The map gauge, the kingdom screen and the war report show the server's
@@ -105,22 +115,31 @@ for Diplomacy, and on again when this patch is part of the set.
 
 - In the tooltips of the war report, the names of parties and kingdoms are in
   the server's language; the rest of each line is in the player's.
-- Rebel factions and civil wars run on the server only. A player's game shows
-  the rebel factions as they were when the player joined.
+- A player cannot form, join or lead a rebel faction, nor recruit a lord for
+  one: the faction screen only shows the server's factions. A player's clan
+  takes part in a civil war only as a clan of its kingdom.
 - Diplomacy does not ask a player who has taken a fief whether to keep it: the
   answer would change the fief's owner in the player's game, which Coop
   refuses.
 - Tested with one player at a time. Several players at once, offers between
-  kingdoms ruled by players, Return Fief, Grant Fief and rebel kingdoms have
-  not been tested yet.
+  kingdoms ruled by players, Return Fief, Grant Fief and a civil war against a
+  kingdom ruled by a player have not been tested yet.
 
 ## Console
 
-On a server's console, with the game's cheats on,
-`coopdiplomacy.offer_peace <kingdom id> <other kingdom id>` makes the first
-kingdom offer the second peace, as Diplomacy's AI does, to try out an offer to
-a kingdom ruled by a player. The ids are the kingdoms' string ids, which
-`coop.debug.kingdom.list` shows.
+On a server's console, with the game's cheats on:
+
+- `coopdiplomacy.offer_peace <kingdom id> <other kingdom id>` makes the first
+  kingdom offer the second peace, as Diplomacy's AI does, to try out an offer
+  to a kingdom ruled by a player.
+- `coopdiplomacy.start_civil_war <kingdom id> <secession|abdication>` has the
+  kingdom's strongest clan that may lead such a faction rise against it at
+  once, with half of the other clans. Players' clans stay out of it.
+- `coopdiplomacy.end_civil_war <rebel kingdom id> <won|lost>` ends that civil
+  war as Diplomacy ends one once peace is made, with the given outcome.
+
+The ids are the kingdoms' string ids, which `coop.debug.kingdom.list` shows; a
+rebel kingdom's is given when the civil war starts.
 
 ## Logs
 

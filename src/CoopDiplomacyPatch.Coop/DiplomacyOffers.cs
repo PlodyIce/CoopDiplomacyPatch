@@ -172,8 +172,10 @@ namespace CoopDiplomacyPatch.Bridge
             // Diplomacy lets the player only accept a peace once the war is lost for the other side.
             if (Member(_isDeclineAvailable.Invoke(null, new object[] { from, to }), "Item1") is false)
             {
+                // A civil war's end is told by its own notice, and the peace ends the rebel faction.
+                var civilWar = RebelFactions.IsCivilWar(from, to);
                 WarExhaustion.AcceptPeace(peaceArguments);
-                WarExhaustionSync.TellPeace(peaceArguments);
+                if (!civilWar) WarExhaustionSync.TellPeace(peaceArguments);
                 Report(DiplomacyActionOutcome.Done, null);
                 return;
             }
@@ -398,40 +400,14 @@ namespace CoopDiplomacyPatch.Bridge
             Held.Add(offer);
             ShowHeld();
             if (Held.Contains(offer))
-                Log.Info($"client: {offer.FromKingdom} offers {Describe((DiplomacyOfferKind)offer.Kind)} to {offer.ToKingdom}; held until {Waiting() ?? "the next frame"}");
+                Log.Info($"client: {offer.FromKingdom} offers {Describe((DiplomacyOfferKind)offer.Kind)} to {offer.ToKingdom}; held until {Notices.WaitsFor() ?? "the next frame"}");
         }
 
-        // What an offer's window waits for, or null if it can open now. It does not open during a
-        // fight, which the player could not leave to answer, nor behind a loading screen or another
-        // window, where its time would run on unseen.
-        private static string Waiting()
-        {
-            if (!WarExhaustionSync.MapSeen) return "the campaign map is up";
-            if (InFight()) return "the player is out of the fight";
-            if (TaleWorlds.Engine.LoadingWindow.IsLoadingWindowActive) return "the loading screen is gone";
-            if (InformationManager.IsAnyInquiryActive()) return "the window on screen is closed";
-            return null;
-        }
-
-        // A battle or a siege, a hideout, a tournament or a duel.
-        private static bool InFight()
-        {
-            switch (TaleWorlds.MountAndBlade.Mission.Current?.Mode)
-            {
-                case MissionMode.Battle:
-                case MissionMode.Deployment:
-                case MissionMode.Stealth:
-                case MissionMode.Tournament:
-                case MissionMode.Duel:
-                    return true;
-                default:
-                    return false;
-            }
-        }
-
+        // An offer's window waits for a calm moment as the patch's other windows do; its time to
+        // answer would otherwise run on unseen.
         private static void ShowHeld()
         {
-            if (Held.Count == 0 || Waiting() != null) return;
+            if (Held.Count == 0 || Notices.WaitsFor() != null) return;
             var offer = Held[0];
             Held.RemoveAt(0);
             Show(offer);

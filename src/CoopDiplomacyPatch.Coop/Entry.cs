@@ -16,12 +16,16 @@ namespace CoopDiplomacyPatch.Bridge
             DiplomacyManagers.Bind(diplomacy);
             RulerActions.Bind(diplomacy);
             DiplomacyOffers.Bind(diplomacy);
+            RebelFactions.Bind(diplomacy);
             DiplomacyPatches.Apply(new Harmony("coopdiplomacypatch"));
             WarExhaustionSync.Subscribe();
             DiplomacyStateSync.Subscribe();
             RulerActions.Subscribe();
             DiplomacyOffers.Subscribe();
+            CivilWarNotices.Subscribe();
             ConsoleCommands.OfferPeace = DiplomacyOffers.OfferPeaceCommand;
+            ConsoleCommands.StartCivilWar = CivilWarCommands.StartCommand;
+            ConsoleCommands.EndCivilWar = CivilWarCommands.EndCommand;
             Log.Info($"started with {diplomacy.GetName().Name} and Coop {ModInformation.BuildVersion}");
             return Tick;
         }
@@ -32,6 +36,8 @@ namespace CoopDiplomacyPatch.Bridge
             WarExhaustionSync.Tick();
             DiplomacyStateSync.Tick();
             DiplomacyOffers.Tick();
+            Notices.Tick();
+            CivilWarNotices.Tick();
         }
     }
 }

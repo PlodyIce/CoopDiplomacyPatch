@@ -83,6 +83,9 @@ namespace CoopDiplomacyPatch.Bridge
                 DiplomacyStateSync.OnSessionEnded();
                 RulerActions.OnSessionEnded();
                 DiplomacyOffers.OnSessionEnded();
+                RebelFactions.OnSessionEnded();
+                CivilWarNotices.OnSessionEnded();
+                Notices.OnSessionEnded();
             }
             _container = container;
             Network = null;

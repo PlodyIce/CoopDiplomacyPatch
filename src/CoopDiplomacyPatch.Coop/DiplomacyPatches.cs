@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.ExceptionServices;
+using CoopDiplomacyPatch.Messages;
 using HarmonyLib;
 using TaleWorlds.CampaignSystem;
 using TaleWorlds.CampaignSystem.BarterSystem.Barterables;
@@ -12,9 +13,10 @@ namespace CoopDiplomacyPatch.Bridge
 {
     /// <summary>
     /// What changes in Diplomacy. On a dedicated server: no map gauge, no peace that waits for an
-    /// answer, and none of its daily decisions for a player's clan or kingdom. In a player's game
-    /// during a Coop session: no war exhaustion, pacts, expansionism, cooldowns or civil wars of its
-    /// own, since the server's are the ones that count. Anywhere else Diplomacy runs unchanged.
+    /// answer, none of its daily decisions for a player's clan or kingdom, and the steps of civil wars
+    /// told to the players. In a player's game during a Coop session: no war exhaustion, pacts,
+    /// expansionism, cooldowns or civil wars of its own, since the server's are the ones that count,
+    /// and a faction screen that only shows them. Anywhere else Diplomacy runs unchanged.
     /// </summary>
     internal static class DiplomacyPatches
     {
@@ -63,6 +65,19 @@ namespace CoopDiplomacyPatch.Bridge
             Patch(harmony, RulerActions.MessengerAvailability, postfix: nameof(NoMessengerAvailableInPlayersGame));
             Patch(harmony, RulerActions.DiplomacyPanelOpened, postfix: nameof(RememberDiplomacyPanel));
             Patch(harmony, RulerActions.DiplomacyPanelClosed, prefix: nameof(ForgetDiplomacyPanel));
+
+            Patch(harmony, RebelFactions.FactionFormed, postfix: nameof(TellFactionFormed));
+            Patch(harmony, RebelFactions.RebellionStarted, postfix: nameof(TellRebellion));
+            Patch(harmony, RebelFactions.RebellionFailed, postfix: nameof(TellRebellionCrushed));
+            Patch(harmony, RebelFactions.RebellionWon, prefix: nameof(RememberRuler), postfix: nameof(TellRebellionWon));
+            Patch(harmony, RebelFactions.DemandMet, postfix: nameof(TellFactionDisbanded));
+            Patch(harmony, RebelFactions.ScreenOpened, postfix: nameof(TellFactionScreenIsReadOnly));
+            Patch(harmony, RebelFactions.ScreenRefreshed, postfix: nameof(NoFactionToCreateInPlayersGame));
+            Patch(harmony, RebelFactions.FactionRefreshed, postfix: nameof(NoFactionButtonsInPlayersGame));
+            foreach (var method in RebelFactions.PlayerActions)
+                Patch(harmony, method, prefix: nameof(NoFactionActionInPlayersGame));
+            Patch(harmony, RebelFactions.RecruitmentOffered, postfix: nameof(NoRecruitmentInPlayersGame));
+            Patch(harmony, RebelFactions.ThroneAbdicated, prefix: nameof(SkipInPlayersGame));
         }
 
         private static void Patch(Harmony harmony, MethodBase original, string prefix = null, string postfix = null, string finalizer = null) =>
@@ -106,6 +121,8 @@ namespace CoopDiplomacyPatch.Bridge
                 DiplomacyOffers.OfferPeace(__args);
                 return false;
             }
+            // A civil war's end is told by its own notice, and the peace ends the rebel faction.
+            var civilWar = RebelFactions.IsCivilWar(making, other);
             try
             {
                 WarExhaustion.AcceptPeace(__args);
@@ -114,7 +131,7 @@ namespace CoopDiplomacyPatch.Bridge
             {
                 ExceptionDispatchInfo.Capture(e.InnerException).Throw();
             }
-            if (_exhaustionPeaceCheck > 0)
+            if (_exhaustionPeaceCheck > 0 && !civilWar)
                 WarExhaustionSync.TellPeace(__args);
             return false;
         }
@@ -290,5 +307,58 @@ namespace CoopDiplomacyPatch.Bridge
         }
 
         private static void ForgetClosedWarReport(object __instance) => WarExhaustionSync.OnWarReportClosed(__instance);
+
+        // Diplomacy tells the human player of each step of a civil war in a dialog, which on a server
+        // nobody sees. The server tells the players instead.
+        private static void TellFactionFormed(object rebelFaction) => CivilWarNotices.Tell(CivilWarNoticeKind.FactionFormed, rebelFaction);
+
+        private static void TellRebellion(object rebelFaction)
+        {
+            // Diplomacy starts none for a faction whose sponsor is gone.
+            if (RebelFactions.RebelKingdom(rebelFaction) != null) CivilWarNotices.Tell(CivilWarNoticeKind.Rebellion, rebelFaction);
+        }
+
+        private static void TellRebellionCrushed(object __instance) => CivilWarNotices.Tell(CivilWarNoticeKind.Crushed, __instance);
+
+        // An abdication that wins has the kingdom choose a new ruler, at once where no player votes.
+        private static void RememberRuler(object __instance, out Hero __state) => __state = RebelFactions.Parent(__instance)?.Leader;
+
+        private static void TellRebellionWon(object __instance, Hero __state) =>
+            CivilWarNotices.Tell(RebelFactions.IsAbdication(__instance) ? CivilWarNoticeKind.Abdicated : CivilWarNoticeKind.Seceded, __instance, __state);
+
+        private static void TellFactionDisbanded(object __instance) => CivilWarNotices.Tell(CivilWarNoticeKind.Disbanded, __instance);
+
+        // Diplomacy's faction screen lets the player form, join, leave and lead rebel factions and
+        // recruit lords for them. In a player's game that would change that game alone, and starting
+        // a rebellion would create a kingdom there; in Coop the server runs the factions, and the
+        // screen only shows them.
+        private static void TellFactionScreenIsReadOnly()
+        {
+            if (CoopSession.IsClient) CivilWarNotices.TellScreenIsReadOnly(always: false);
+        }
+
+        private static void NoFactionToCreateInPlayersGame(object __instance)
+        {
+            if (CoopSession.IsClient) RebelFactions.HideCreateFaction(__instance);
+        }
+
+        private static void NoFactionButtonsInPlayersGame(object __instance)
+        {
+            if (CoopSession.IsClient) RebelFactions.HideFactionButtons(__instance);
+        }
+
+        private static bool NoFactionActionInPlayersGame()
+        {
+            if (!CoopSession.IsClient) return true;
+            CivilWarNotices.TellScreenIsReadOnly(always: true);
+            return false;
+        }
+
+        // Recruiting a lord for a faction is a conversation, which in Coop the player's game cannot
+        // hold with a hero the server runs, and joining would change that game alone.
+        private static void NoRecruitmentInPlayersGame(ref bool __result)
+        {
+            if (CoopSession.IsClient) __result = false;
+        }
     }
 }

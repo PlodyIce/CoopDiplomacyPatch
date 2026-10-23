@@ -15,7 +15,8 @@ namespace CoopDiplomacyPatch.Bridge
     /// What Diplomacy keeps besides war exhaustion, read and written through reflection: its
     /// non-aggression pacts (DiplomaticAgreementManager, listed per pair of kingdoms, ended pacts
     /// kept), the expansionism of kingdoms (ExpansionismManager) and its cooldowns
-    /// (CooldownManager). Also the parts of Diplomacy that change it, for DiplomacyPatches.
+    /// (CooldownManager); its rebel factions through RebelFactions. Also the parts of Diplomacy that
+    /// change it, for DiplomacyPatches.
     /// </summary>
     internal static class DiplomacyManagers
     {
@@ -160,6 +161,7 @@ namespace CoopDiplomacyPatch.Bridge
             state.AllianceFormed = ReadTimes(_allianceFormed.GetValue(cooldownManager) as IDictionary, key => key as string);
             state.FiefReturned = ReadTimes(_fiefReturned.GetValue(cooldownManager) as IDictionary, key => key as string);
             state.PeaceProposed = ReadTimes(_peaceProposed.GetValue(cooldownManager) as IDictionary, key => (key as Kingdom)?.StringId);
+            RebelFactions.Read(state);
             return state;
         }
 
@@ -169,10 +171,11 @@ namespace CoopDiplomacyPatch.Bridge
         /// announced unless <paramref name="quiet"/>. Returns false if Diplomacy has not set up its
         /// state in this game.
         /// </summary>
-        public static bool Apply(DiplomacyState state, bool quiet, out int unknown, out bool pactsChanged)
+        public static bool Apply(DiplomacyState state, bool quiet, out int unknown, out bool pactsChanged, out bool factionsChanged)
         {
             unknown = 0;
             pactsChanged = false;
+            factionsChanged = false;
             var agreementManager = _agreementManager.GetValue(null);
             var expansionismManager = _expansionismManager.GetValue(null);
             var cooldownManager = _cooldownManager.GetValue(null);
@@ -235,16 +238,18 @@ namespace CoopDiplomacyPatch.Bridge
             }
             ApplyTimes(fiefReturned, state.FiefReturned, key => key, ref unknown);
             ApplyTimes(_peaceProposed.GetValue(cooldownManager) as IDictionary, state.PeaceProposed, key => FindKingdom(key), ref unknown);
+            factionsChanged = RebelFactions.Apply(state, ref unknown);
             return true;
         }
 
-        /// <summary>For the log: the pacts in force and the expansionism of each kingdom.</summary>
+        /// <summary>For the log: the pacts in force, the expansionism of each kingdom and the rebel factions.</summary>
         public static string Describe(DiplomacyState state)
         {
             var pacts = state.Pacts ?? new List<DiplomacyPactEntry>();
             var expansionism = state.Expansionism ?? new List<DiplomacyValueEntry>();
             return (pacts.Count == 0 ? "no pacts" : "pacts " + string.Join(", ", pacts.Select(pact => pact.Kingdom1 + "+" + pact.Kingdom2)))
-                + "; expansionism " + (expansionism.Count == 0 ? "none" : string.Join(", ", expansionism.Select(value => $"{value.Key} {value.Value:0.#}")));
+                + "; expansionism " + (expansionism.Count == 0 ? "none" : string.Join(", ", expansionism.Select(value => $"{value.Key} {value.Value:0.#}")))
+                + "; " + RebelFactions.Describe(state);
         }
 
         // Every non-aggression pact Diplomacy keeps, ended ones included.

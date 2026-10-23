@@ -9,8 +9,8 @@ namespace CoopDiplomacyPatch.Messages
 
     /// <summary>
     /// What Diplomacy keeps besides war exhaustion: its non-aggression pacts, the expansionism of
-    /// kingdoms and its cooldowns. It replaces what a player's game has. Kingdoms and settlements
-    /// are named by their string ids, times in CampaignTime ticks.
+    /// kingdoms, its cooldowns and its rebel factions. It replaces what a player's game has.
+    /// Kingdoms, clans and settlements are named by their string ids, times in CampaignTime ticks.
     /// </summary>
     [ProtoContract(SkipConstructor = true)]
     public sealed class DiplomacyState : IServerToClientCommand
@@ -37,6 +37,52 @@ namespace CoopDiplomacyPatch.Messages
         /// <summary>When a kingdom last had a proposal of peace turned down, by the kingdom's string id.</summary>
         [ProtoMember(6)]
         public List<DiplomacyTimeEntry> PeaceProposed { get; set; }
+
+        /// <summary>The rebel factions of every kingdom, those at war included.</summary>
+        [ProtoMember(7)]
+        public List<DiplomacyRebelFactionEntry> RebelFactions { get; set; }
+
+        /// <summary>Rebel kingdoms whose rebellion has failed, which Diplomacy still counts as rebels.</summary>
+        [ProtoMember(8)]
+        public List<string> DeadRebelKingdoms { get; set; }
+
+        /// <summary>When a kingdom last ended a civil war, by the kingdom's string id.</summary>
+        [ProtoMember(9)]
+        public List<DiplomacyTimeEntry> LastCivilWar { get; set; }
+    }
+
+    /// <summary>One of Diplomacy's rebel factions, as its kingdom screen lists it.</summary>
+    [ProtoContract(SkipConstructor = true)]
+    public sealed class DiplomacyRebelFactionEntry
+    {
+        /// <summary>Diplomacy's RebelDemandType: 0 secession, 1 abdication.</summary>
+        [ProtoMember(1)]
+        public int Demand { get; set; }
+
+        /// <summary>The kingdom the faction rises against.</summary>
+        [ProtoMember(2)]
+        public string Kingdom { get; set; }
+
+        /// <summary>The kingdom of the rebels once they have risen; null before.</summary>
+        [ProtoMember(3)]
+        public string RebelKingdom { get; set; }
+
+        [ProtoMember(4)]
+        public string SponsorClan { get; set; }
+
+        /// <summary>Every clan of the faction, its sponsor first.</summary>
+        [ProtoMember(5)]
+        public List<string> Clans { get; set; }
+
+        /// <summary>The faction's name, which the server drew at random, in the server's language.</summary>
+        [ProtoMember(6)]
+        public string Name { get; set; }
+
+        [ProtoMember(7)]
+        public bool AtWar { get; set; }
+
+        [ProtoMember(8)]
+        public long Started { get; set; }
     }
 
     /// <summary>A non-aggression pact between two kingdoms.</summary>
