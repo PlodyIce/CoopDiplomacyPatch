@@ -1,32 +1,51 @@
 [h1]CoopDiplomacyPatch[/h1]
-Makes the war exhaustion of [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2881380744]Diplomacy[/url] work in [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3770450698]Bannerlord Coop[/url]: the server keeps it, and every player sees the server's values.
+Makes [url=https://steamcommunity.com/sharedfiles/filedetails/?id=2881380744]Diplomacy[/url] work in [url=https://steamcommunity.com/sharedfiles/filedetails/?id=3770450698]Bannerlord Coop[/url]. The server runs Diplomacy for everyone, and every player sees and uses it as in single player: war exhaustion, Diplomacy's buttons, offers of peace and pacts, and civil wars.
 
-[i]An unofficial companion mod. It is not made, endorsed or supported by the Bannerlord Coop team or by the Diplomacy team.[/i]
+[i]An unofficial companion mod, published with the permission of the Bannerlord Coop team. It is not made or supported by the Bannerlord Coop team or by the Diplomacy team.[/i]
 
 [h2]Why[/h2]
-[list]
-[*][b]On a dedicated server[/b] war exhaustion fails on every campaign tick: Diplomacy adds its gauge to the map screen, which a server does not have. Servers therefore run with war exhaustion switched off.
-[*][b]In each player's game[/b] Diplomacy goes on counting war exhaustion on its own and tries to force a peace there, which Coop refuses, every day again.
-[/list]
+Without it, Diplomacy and Coop work against each other. A dedicated server cannot run war exhaustion at all. Each player's game counts war exhaustion on its own and tries to force a peace that Coop refuses, every day again. Diplomacy's buttons do nothing, or change one player's game only. Pacts, expansionism and civil wars drift apart between the players.
 
 [h2]What it does[/h2]
+[h3]War exhaustion[/h3]
 [list]
-[*]The server runs war exhaustion and sends it to every player whenever it changes.
-[*]Players see the server's values: map gauge, kingdom screen and war report, with the single events of a war as the tooltips of the report's rows.
-[*]Non-aggression pacts, expansionism, Diplomacy's cooldowns and its rebel factions come from the server as well; players read when kingdoms form a pact, and rebel kingdoms stay out of the diplomacy screen, as in single player.
-[*]Civil wars run on the server, and every player is told of each step, as in single player: a rebellion breaking out, crushed, or won as a secession or an abdication. The banners on the map follow.
-[*]Players' games run none of Diplomacy's own logic that changes the campaign: no war exhaustion, expansionism or civil wars of their own, and they force no peace.
-[*]Diplomacy's buttons work: Make Peace, Declare War, Break Alliance, Form Pact, Return Fief, Grant Fief and Donate Gold ask the server, which carries them out for you and tells you why when Diplomacy's conditions are not met.
-[*]When another kingdom offers yours peace or a non-aggression pact, you are asked, as in single player; during a battle, once it is over, as for the mod's other windows. A bar shows the two minutes you have to answer, and when it runs out, the window closes itself and the offer counts as declined. An offer to a ruler who is not online, or who is still fighting after 15 minutes, is declined.
-[*]On the server, Diplomacy's corruption neither sells a player's fiefs nor makes a player buy one.
+[*]The server keeps war exhaustion and sends it to every player whenever it changes.
+[*]The map gauge, the kingdom screen and the war report show the server's values, with the single events of a war as the tooltips of the report's rows.
 [*]When war exhaustion ends a war of your kingdom, you see what it cost: gold and influence, war reparations, tribute, fiefs given back.
+[/list]
+
+[h3]Diplomacy's buttons[/h3]
+[list]
+[*]Make Peace, Declare War, Break Alliance, Form Pact, Return Fief, Grant Fief and Donate Gold ask the server, which carries them out for you as Diplomacy does in single player.
+[*]When one of Diplomacy's conditions is not met, you are told why.
+[/list]
+
+[h3]Offers of peace and pacts[/h3]
+[list]
+[*]When another kingdom offers yours peace or a non-aggression pact, you are asked, as in single player.
+[*]A bar shows the two minutes you have to answer. When it runs out, the window closes and the offer counts as declined.
+[*]During a battle the offer waits until the battle is over. An offer to a ruler who is not online is declined.
+[/list]
+
+[h3]Civil wars[/h3]
+[list]
+[*]Rebel factions and civil wars run on the server, and every player is told of each step, as in single player: a rebellion breaking out, crushed, or won as a secession or an abdication.
+[*]Rebel kingdoms stay out of the diplomacy screen, and the faction screen shows the server's factions.
+[*]The banners on the map follow the rebels.
+[/list]
+
+[h3]Also[/h3]
+[list]
+[*]Non-aggression pacts, expansionism and Diplomacy's cooldowns come from the server; you read when kingdoms form a pact.
+[*]On the server, Diplomacy's corruption neither sells a player's fiefs nor makes a player buy one.
+[*]The mod's windows wait while you fight, and never open on top of another window.
 [/list]
 In single player, outside a Coop session, Diplomacy runs unchanged.
 
 [h2]Install[/h2]
 [b]The server and every player need this mod, in the same version.[/b]
 [list]
-[*][b]Players:[/b] enable it in the launcher after Diplomacy and before Coop. Keep war exhaustion on in Diplomacy's options; it is on by default.
+[*][b]Players:[/b] subscribe and enable it in the launcher, after Diplomacy and before Coop. Keep war exhaustion on in Diplomacy's options; it is on by default.
 [*][b]Servers:[/b] load it after Diplomacy and before Coop, and set "EnableWarExhaustion": true in Configs\ModSettings\Global\Diplomacy\DiplomacySettings_v1.2.json.
 [/list]
 
@@ -39,12 +58,23 @@ In single player, outside a Coop session, Diplomacy runs unchanged.
 
 [h2]Limits[/h2]
 [list]
-[*]Messengers cannot be sent in Coop.
-[*]Players cannot form, join or lead a rebel faction in Coop; the faction screen only shows the server's factions.
-[*]Diplomacy does not ask whether to keep a captured fief in Coop.
-[*]Tested with one player at a time; Return Fief, Grant Fief, offers between two players' kingdoms and a civil war against a player's kingdom are untested.
+[*]Messengers cannot be sent, and Diplomacy does not ask whether to keep a captured fief.
+[*]Players cannot form, join or lead a rebel faction, nor recruit lords for one.
+[*]In the tooltips of the war report, the names of parties and kingdoms are in the server's language.
+[*]Tested with one player at a time. Several players at once, offers between two players' kingdoms, Return Fief, Grant Fief and a civil war against a player's kingdom have not been tested yet.
 [/list]
 
-[h2]Source and logs[/h2]
-Source code, MIT licensed: [url=https://github.com/PlodyIce/CoopDiplomacyPatch]github.com/PlodyIce/CoopDiplomacyPatch[/url]
-Logs: Documents\Mount and Blade II Bannerlord\Configs\ModLogs\CoopDiplomacyPatch-*.log
+[h2]For server hosts[/h2]
+With the game's cheats on, the server's console has three commands to try the mod out:
+[list]
+[*][b]coopdiplomacy.offer_peace[/b] <kingdom id> <other kingdom id>: the first kingdom offers the second peace, as Diplomacy's AI does.
+[*][b]coopdiplomacy.start_civil_war[/b] <kingdom id> <secession|abdication>: a rebellion breaks out in that kingdom at once.
+[*][b]coopdiplomacy.end_civil_war[/b] <rebel kingdom id> <won|lost>: ends that civil war.
+[/list]
+coop.debug.kingdom.list shows the kingdoms' ids.
+
+[h2]Logs and bugs[/h2]
+Both the server and the players write to Documents\Mount and Blade II Bannerlord\Configs\ModLogs\CoopDiplomacyPatch-*.log. Please report problems in the comments, with that log.
+
+[h2]Credits[/h2]
+Diplomacy is made by the Diplomacy Team and licensed CC BY-NC-SA 4.0. Bannerlord Coop is made by the Bannerlord Coop team. This mod contains no code of either and ships none of their files.

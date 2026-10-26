@@ -11,8 +11,10 @@ before it starts.
 
 Without -ItemId it creates a new item, private unless -Visibility says
 otherwise, with the description from description.bbcode and preview.png as
-its image. Visibility can be changed later on the item's page. With -ItemId
-it uploads a new version of that item, with -ChangeNotes.
+its image. With -ItemId it uploads a new version of that item, with
+-ChangeNotes and preview.png; -UpdateDescription sends description.bbcode as
+well, and -Visibility changes who can see the item. Both can also be changed
+on the item's page.
 
 With -DryRun it writes the task file and shows it, and uploads nothing.
 
@@ -20,15 +22,21 @@ With -DryRun it writes the task file and shows it, and uploads nothing.
 .\workshop\upload.ps1 -DryRun
 .\workshop\upload.ps1
 .\workshop\upload.ps1 -ItemId 1234567890 -ChangeNotes "Fixes the war report rows."
+.\workshop\upload.ps1 -ItemId 1234567890 -ChangeNotes "First public release." -UpdateDescription -Visibility Public
 #>
 param(
     [string]$ItemId = "",
     [string]$ChangeNotes = "",
     [ValidateSet("Private", "FriendsOnly", "Public")]
     [string]$Visibility = "Private",
+    [switch]$UpdateDescription,
     [string]$GameFolder = "",
     [switch]$DryRun
 )
+
+# A new version leaves the item's visibility alone unless it is asked for.
+$sendVisibility = -not $ItemId -or $PSBoundParameters.ContainsKey("Visibility")
+$sendDescription = -not $ItemId -or $UpdateDescription
 
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
@@ -78,7 +86,8 @@ try {
     $writer.WriteStartElement("ModuleFolder"); $writer.WriteAttributeString("Value", $module); $writer.WriteEndElement()
     if ($ItemId) {
         $writer.WriteStartElement("ChangeNotes"); $writer.WriteAttributeString("Value", $ChangeNotes); $writer.WriteEndElement()
-    } else {
+    }
+    if ($sendDescription) {
         $description = Get-Content -LiteralPath (Join-Path $PSScriptRoot "description.bbcode") -Raw -Encoding UTF8
         $writer.WriteStartElement("ItemDescription"); $writer.WriteAttributeString("Value", $description.Trim()); $writer.WriteEndElement()
     }
@@ -88,7 +97,7 @@ try {
     }
     $writer.WriteEndElement()
     $writer.WriteStartElement("Image"); $writer.WriteAttributeString("Value", $image); $writer.WriteEndElement()
-    if (-not $ItemId) {
+    if ($sendVisibility) {
         $writer.WriteStartElement("Visibility"); $writer.WriteAttributeString("Value", $Visibility); $writer.WriteEndElement()
     }
     $writer.WriteEndElement()
@@ -101,6 +110,8 @@ Write-Host ""
 if ($ItemId) {
     Write-Host "Uploads CoopDiplomacyPatch $version as a new version of Workshop item $ItemId."
     Write-Host "Change notes: $ChangeNotes"
+    if ($sendDescription) { Write-Host "Description: replaced with description.bbcode." }
+    if ($sendVisibility) { Write-Host "Visibility:  $Visibility." }
 } else {
     Write-Host "Creates a new Workshop item for CoopDiplomacyPatch $version, visibility $Visibility."
 }

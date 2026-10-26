@@ -15,6 +15,16 @@ $g.TextRenderingHint = [System.Drawing.Text.TextRenderingHint]::AntiAliasGridFit
 
 function Color([string]$hex) { [System.Drawing.ColorTranslator]::FromHtml($hex) }
 
+function Brush([string]$hex) { New-Object System.Drawing.SolidBrush (Color $hex) }
+
+function Pen([string]$hex, [float]$size) { New-Object System.Drawing.Pen (Color $hex), $size }
+
+function Points([float[]]$xy) {
+    $points = @()
+    for ($i = 0; $i -lt $xy.Length; $i += 2) { $points += New-Object System.Drawing.PointF $xy[$i], $xy[$i + 1] }
+    [System.Drawing.PointF[]]$points
+}
+
 function RoundedRectangle([float]$x, [float]$y, [float]$w, [float]$h, [float]$r) {
     $path = New-Object System.Drawing.Drawing2D.GraphicsPath
     $path.AddArc($x, $y, 2 * $r, 2 * $r, 180, 90)
@@ -34,7 +44,7 @@ function Text([string]$text, [string]$family, [float]$size, [System.Drawing.Font
         $font.Dispose()
         $size -= 2
     } while ($size -gt 10)
-    $brush = New-Object System.Drawing.SolidBrush (Color $color)
+    $brush = Brush $color
     $g.DrawString($text, $font, $brush, $x, $y)
     $brush.Dispose()
     $font.Dispose()
@@ -44,65 +54,92 @@ function Text([string]$text, [string]$family, [float]$size, [System.Drawing.Font
 # Background and frame
 $background = New-Object System.Drawing.Drawing2D.LinearGradientBrush (New-Object System.Drawing.Point 0, 0), (New-Object System.Drawing.Point 0, $height), (Color "#262a32"), (Color "#111317")
 $g.FillRectangle($background, 0, 0, $width, $height)
-$frame = New-Object System.Drawing.Pen (Color "#4a4536"), 3
-$g.DrawRectangle($frame, 24, 24, $width - 48, $height - 48)
+$g.DrawRectangle((Pen "#4a4536" 3), 24, 24, $width - 48, $height - 48)
 
-# Two war exhaustion gauges, one per side of a war
-$gaugeTop = 190
-$gaugeHeight = 380
-$gauges = @(
-    @{ X = 120; Fill = 0.70; Color = "#c99a3c"; Banner = "#4b2a6b"; Label = "70%" },
-    @{ X = 370; Fill = 0.27; Color = "#7f9fcc"; Banner = "#22355e"; Label = "27%" }
-)
-Text "WAR EXHAUSTION" "Georgia" 30 ([System.Drawing.FontStyle]::Bold) "#b9a77a" 118 110 400 | Out-Null
-foreach ($gauge in $gauges) {
-    $banner = RoundedRectangle $gauge.X $gaugeTop 150 $gaugeHeight 14
-    $g.FillPath((New-Object System.Drawing.SolidBrush (Color $gauge.Banner)), $banner)
-    $g.DrawPath((New-Object System.Drawing.Pen (Color "#8c7a4e"), 3), $banner)
-    $inner = 22
-    $trackHeight = $gaugeHeight - 2 * $inner - 60
-    $trackTop = $gaugeTop + $inner + 60
-    $g.FillRectangle((New-Object System.Drawing.SolidBrush (Color "#15171c")), $gauge.X + 45, $trackTop, 60, $trackHeight)
-    $filled = $trackHeight * $gauge.Fill
-    $g.FillRectangle((New-Object System.Drawing.SolidBrush (Color $gauge.Color)), $gauge.X + 45, $trackTop + $trackHeight - $filled, 60, $filled)
-    Text $gauge.Label "Georgia" 34 ([System.Drawing.FontStyle]::Bold) "#f1e3bd" ($gauge.X + 30) ($gaugeTop + 18) 120 | Out-Null
+# A kingdom's banner on its pole: swallow-tailed cloth, an emblem, and its war exhaustion as a gauge.
+function Banner([float]$x, [string]$cloth, [string]$gaugeColor, [float]$fill, [scriptblock]$emblem) {
+    $center = $x + 70
+    $g.DrawLine((Pen "#8c7a4e" 6), $x - 12, 150, $x + 152, 150)
+    $g.FillEllipse((Brush "#c9a65a"), $center - 9, 128, 18, 18)
+    $g.DrawLine((Pen "#8c7a4e" 6), $center, 144, $center, 150)
+    $shape = Points @($x, 156, ($x + 140), 156, ($x + 140), 520, $center, 474, $x, 520)
+    $g.FillPolygon((Brush $cloth), $shape)
+    $g.DrawPolygon((Pen "#8c7a4e" 3), $shape)
+    & $emblem $center 232
+    $g.FillRectangle((Brush "#15171c"), $center - 16, 300, 32, 140)
+    $g.FillRectangle((Brush $gaugeColor), $center - 16, 300 + 140 * (1 - $fill), 32, 140 * $fill)
 }
 
-# Crossed swords between the gauges: blade, crossguard, grip and pommel, from tip to hilt
+# A five-pointed star and a lozenge, the two kingdoms' emblems.
+$star = {
+    param($cx, $cy)
+    $xy = @()
+    for ($i = 0; $i -lt 10; $i++) {
+        $radius = if ($i % 2 -eq 0) { 36 } else { 15 }
+        $angle = [math]::PI / 5 * $i - [math]::PI / 2
+        $xy += $cx + $radius * [math]::Cos($angle); $xy += $cy + $radius * [math]::Sin($angle)
+    }
+    $g.FillPolygon((Brush "#d9b45c"), (Points $xy))
+}
+$lozenge = {
+    param($cx, $cy)
+    $g.FillPolygon((Brush "#d9b45c"), (Points @($cx, ($cy - 38), ($cx + 26), $cy, $cx, ($cy + 38), ($cx - 26), $cy)))
+    $g.FillPolygon((Brush "#22355e"), (Points @($cx, ($cy - 16), ($cx + 11), $cy, $cx, ($cy + 16), ($cx - 11), $cy)))
+}
+Banner 110 "#4b2a6b" "#c99a3c" 0.70 $star
+Banner 390 "#22355e" "#7f9fcc" 0.27 $lozenge
+
+# Crossed swords between the banners: blade, crossguard, grip and pommel, from tip to hilt
 function Sword([float]$tipX, [float]$tipY, [float]$hiltX, [float]$hiltY) {
     $dx = $hiltX - $tipX; $dy = $hiltY - $tipY
     $length = [math]::Sqrt($dx * $dx + $dy * $dy)
     $nx = -$dy / $length; $ny = $dx / $length
     $guardX = $tipX + 0.74 * $dx; $guardY = $tipY + 0.74 * $dy
-    $blade = New-Object System.Drawing.Pen (Color "#d4d7de"), 6
+    $blade = Pen "#d4d7de" 6
     $blade.StartCap = [System.Drawing.Drawing2D.LineCap]::Triangle
     $g.DrawLine($blade, $tipX, $tipY, $guardX, $guardY)
-    $grip = New-Object System.Drawing.Pen (Color "#6b5532"), 6
-    $g.DrawLine($grip, $guardX, $guardY, $hiltX, $hiltY)
-    $guard = New-Object System.Drawing.Pen (Color "#c9a65a"), 6
+    $g.DrawLine((Pen "#6b5532" 6), $guardX, $guardY, $hiltX, $hiltY)
+    $guard = Pen "#c9a65a" 6
     $guard.StartCap = [System.Drawing.Drawing2D.LineCap]::Round
     $guard.EndCap = [System.Drawing.Drawing2D.LineCap]::Round
     $g.DrawLine($guard, $guardX - 13 * $nx, $guardY - 13 * $ny, $guardX + 13 * $nx, $guardY + 13 * $ny)
-    $g.FillEllipse((New-Object System.Drawing.SolidBrush (Color "#c9a65a")), $hiltX - 6, $hiltY - 6, 12, 12)
+    $g.FillEllipse((Brush "#c9a65a"), $hiltX - 6, $hiltY - 6, 12, 12)
 }
-Sword 292 326 348 430
-Sword 348 326 292 430
+Sword 292 216 348 320
+Sword 348 216 292 320
 
-# Title and description
-$left = 580
+# A sealed treaty below them: parchment, rolled ends, lines of writing and a wax seal
+$g.FillPath((Brush "#d8c9a3"), (RoundedRectangle 266 372 108 84 6))
+$g.FillEllipse((Brush "#bfae86"), 256, 366, 20, 96)
+$g.FillEllipse((Brush "#bfae86"), 364, 366, 20, 96)
+foreach ($line in 0..3) {
+    $end = if ($line -eq 3) { 330 } else { 356 }
+    $g.DrawLine((Pen "#8a7a55" 3), 284, 390 + 15 * $line, $end, 390 + 15 * $line)
+}
+$g.FillEllipse((Brush "#9b2c2c"), 336, 428, 26, 26)
+$g.FillEllipse((Brush "#7a1f1f"), 343, 435, 12, 12)
+
+# Title, what it is, and what it does
+$left = 600
 $maxWidth = $width - $left - 70
-$y = 170
-$y += Text "CoopDiplomacyPatch" "Georgia" 76 ([System.Drawing.FontStyle]::Bold) "#e3c272" $left $y $maxWidth
-$y += 18
-$g.FillRectangle((New-Object System.Drawing.SolidBrush (Color "#8c7a4e")), $left + 4, $y, 120, 4)
-$y += 30
-$y += Text "Diplomacy's war exhaustion," "Segoe UI" 40 ([System.Drawing.FontStyle]::Regular) "#e2e4ea" $left $y $maxWidth
-$y += Text "kept by the Coop server" "Segoe UI" 40 ([System.Drawing.FontStyle]::Regular) "#e2e4ea" $left $y $maxWidth
+$y = 140
+$y += Text "CoopDiplomacyPatch" "Georgia" 72 ([System.Drawing.FontStyle]::Bold) "#e3c272" $left $y $maxWidth
+$y += 16
+$g.FillRectangle((Brush "#8c7a4e"), $left + 4, $y, 120, 4)
 $y += 26
-$y += Text "Every player sees the server's values:" "Segoe UI" 27 ([System.Drawing.FontStyle]::Regular) "#a3a9b5" $left $y $maxWidth
-$y += Text "map gauge, war report, forced peace" "Segoe UI" 27 ([System.Drawing.FontStyle]::Regular) "#a3a9b5" $left $y $maxWidth
+$y += Text "Diplomacy, played together" "Segoe UI" 40 ([System.Drawing.FontStyle]::Regular) "#e2e4ea" $left $y $maxWidth
+$y += Text "in Bannerlord Coop" "Segoe UI" 40 ([System.Drawing.FontStyle]::Regular) "#e2e4ea" $left $y $maxWidth
+$y += 26
+foreach ($feature in @(
+        "War exhaustion kept by the server",
+        "Diplomacy's buttons for every ruler",
+        "Offers of peace and pacts to players",
+        "Civil wars told to every player")) {
+    $g.FillPolygon((Brush "#c9a65a"), (Points @(($left + 8), ($y + 12), ($left + 16), ($y + 20), ($left + 8), ($y + 28), $left, ($y + 20))))
+    $y += 4 + (Text $feature "Segoe UI" 28 ([System.Drawing.FontStyle]::Regular) "#c3c8d2" ($left + 30) $y ($maxWidth - 30))
+}
 
-Text "Unofficial companion mod for Bannerlord Coop and Diplomacy" "Segoe UI" 22 ([System.Drawing.FontStyle]::Italic) "#7d8390" $left 600 $maxWidth | Out-Null
+Text "Unofficial companion mod for Bannerlord Coop and Diplomacy" "Segoe UI" 22 ([System.Drawing.FontStyle]::Italic) "#7d8390" $left 628 $maxWidth | Out-Null
 
 $path = Join-Path $PSScriptRoot "preview.png"
 $bitmap.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
